@@ -9,7 +9,7 @@ icon: "code"
 A small set of elements follows one rule. An attribute is the kebab-case form of a deck.gl prop (`radius-units` → `radiusUnits`). A `get-*` attribute is a data-driven accessor.
 
 - **`<om-map>`** — the root element. Give it a height. A custom element is inline by default and collapses to zero size, so a bare map shows nothing. Set `om-map { display: block; height: 100vh }` (with `html, body { height: 100% }`), or put the map in a sized container. Without a height the library fills a sized parent or falls back to a 400px default, and it warns in the console if the map still has no size. It takes `center`, `zoom`, `pitch`, and `bearing`; `max-pitch` and `min-zoom` <sup>0.8.1 / 0.8.3</sup> cap the tilt and floor the zoom-out for a kiosk or embedded map, and are never applied automatically. `crs="EPSG:5070"` <sup>0.10.0</sup> draws the whole map in a real projection — see [Cartographic Maps](#cartographic-maps). `basemap` takes a free preset (`positron`, `liberty`, `dark-matter`, `osm`, `satellite` <sup>0.11.10</sup>, …), a style URL, or `"none"`, and it switches live. `satellite` is keyless imagery of the whole world — EOX's Sentinel-2 cloudless mosaic (2016), commercial use allowed with the credit it shows — detailed to about zoom 13–14; for street-level or recent imagery use the keyed `maptiler-satellite`. The 3D scene is also attributes: `terrain="terrarium"` (or a DEM tile URL) adds elevation, and `lighting="daylight|studio|flat|custom"` with `lighting-*` attributes lights it. Add `validate` for an error panel on the page while you author.
-- **`<om-layer>`** — any registered deck.gl layer type, by name. `id` is required. `label` and `color` feed the legend. Under active terrain, a geographic layer drapes onto the surface by default (set `terrain="drape|offset|off"` per layer).
+- **`<om-layer>`** — any registered deck.gl layer type, by name. `id` is required. `label` and `color` feed the legend; `listed="false"` keeps a helper layer out of the legend and layer switcher <sup>0.13.5</sup>. Under active terrain, a geographic layer drapes onto the surface by default (set `terrain="drape|offset|off"` per layer).
 - **`<om-widget>`** — a UI panel: `legend`, `layer-switcher`, `basemap-switcher`, `lighting`, `zoom-controls`, `undo-redo`, `scale-bar`, `attribution`, `filter`, `time-slider`, `vega-lite`, `draw`, `player`, `widgets-toggle` — or your own HTML with a `<script type="om/widget">` block. You can theme every built-in widget with `--om-widget-*` CSS custom properties from plain page CSS. The library manages placement (see below).
 - **`<om-overlay>`** — HTML anchored to a coordinate, the current selection, or a feature's geometry. `{{field}}` inserts a value from the picked feature, HTML-escaped by default.
 - **`<om-behavior>`** — a declarative interaction: `on="click|hover|drag|load|data-loaded"` runs a named action.
@@ -75,6 +75,11 @@ Dashed lines are a single attribute — `dash="[6, 3]"` (or SVG-style `dash="6 3
 | CityJSON / CityJSONSeq | `data="./tile.city.json"` (or `.city.jsonl`, streamed) — 3D city models; see below |
 | WebSocket stream | `data="wss://feed" key="id" flush="250ms"` — upsert-by-key live entities |
 | Polled REST snapshot | `data="/api/fleet.json" refresh="5s"` |
+| XYZ / vector tiles | `<om-layer type="TileLayer" data="…/{z}/{x}/{y}.png">`, or `type="MVTLayer"` for vector tiles |
+| WMS | a raster `TileLayer` whose GetMap request carries `{bbox-epsg-3857}`, `{width}` and `{height}` <sup>0.13.3</sup> — see [Web Map Services](#web-map-services) |
+| WMTS on a national grid | `{TileMatrix}/{TileRow}/{TileCol}` plus `tile-matrix-set` <sup>0.13.4</sup> |
+| PMTiles | `data="./tiles.pmtiles"` on an `MVTLayer` (vector) or `TileLayer` (raster) <sup>0.13.4</sup> |
+| WFS / OGC API Features / ArcGIS FeatureServer | `data="…/items?bbox={bbox-crs84}&f=json"` on a `GeoJsonLayer` — loads the features in view <sup>0.13.4</sup> |
 | Drawing store | `data="draw:sketch"` + `<om-widget type="draw" target="sketch">` |
 | GeoTIFF / COG raster | `<om-layer type="COGLayer" src="./dem.tif" min="0" max="1900" colormap="viridis">` |
 | Zarr / GeoZarr raster | `<om-layer type="ZarrLayer" src="./x.zarr" variable="temp" select="time=0" colormap="viridis" min="…" max="…">` — chunked N-D arrays; see below |
@@ -87,6 +92,54 @@ A file in a national grid or other local coordinate system lands where it belong
 You can add custom formats and stream decoders with `OmMap.registerFormat` and `OmMap.registerSource`. For an authenticated endpoint, use `OmMap.configureData({ headers, credentials, fetch })`. Credentials do not belong in the markup.
 
 A raster is the one exception to the `data` attribute. The layer's own reader streams a GeoTIFF as tiles, with HTTP Range requests against a Cloud-Optimized GeoTIFF. It does not parse the raster into rows, so you use `src`. Set `min` and `max` for float or 16-bit data; the default stretch is 0–255. A single-band source takes a bundled `colormap` (`viridis`, `terrain`, `rdbu`, …). A source with 3 or more bands composites as RGB, with no attributes. A restretch or a recolor is a GPU uniform update, so the tiles are not fetched again. The legend shows the colormap ramp automatically.
+
+## Web Map Services <sup>new in 0.13.3</sup>
+
+A WMS answers "draw me this area". A raster `TileLayer` asks it once per tile, so the pictures arrive and cache like any tile pyramid. Write the GetMap request as the service documents it, and leave tokens where each tile's own values go:
+
+```html
+<om-layer id="modis" type="TileLayer" tile-size="512" max-zoom="8"
+          data="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;VERSION=1.3.0&amp;REQUEST=GetMap&amp;LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&amp;STYLES=&amp;FORMAT=image/jpeg&amp;CRS=EPSG:3857&amp;TIME={time}&amp;WIDTH={width}&amp;HEIGHT={height}&amp;BBOX={bbox-epsg-3857}"
+          time="2026-07-14"></om-layer>
+<om-widget type="time-slider" layer="modis" times="2026-07-14/2026-07-20/P1D" duration="10s" loop></om-widget>
+```
+
+| Token | Filled with |
+|---|---|
+| `{bbox-epsg-3857}` | the tile's Web Mercator extent, `minx,miny,maxx,maxy` in metres |
+| `{bbox-epsg-XXXX}` <sup>0.13.4</sup> | the box enclosing the tile in that CRS, in the axis order the request version expects (latitude first for `EPSG:4326` under WMS 1.3.0); the picture is warped onto the tile, so a service with no Web Mercator works |
+| `{width}` / `{height}` | the layer's `tile-size` |
+| `{time}` <sup>0.13.4</sup> | the layer's `time` attribute — a WMS-T `TIME=`. The `time-slider` widget's `times` mode steps through a comma list or a capabilities-style `start/end/period`, play and scrub included; tiles reload in place |
+| `{s}` <sup>0.13.4</sup> | one of `subdomains` (default `a,b,c`), as Leaflet writes it |
+| `{quadkey}` | a Bing-style tile key |
+
+WMS tiles work on Web Mercator and projected maps alike, and in cartograph frames. Any tile address that does not ask for a vector format is read as imagery, so addresses with no file extension (an ArcGIS cache's `…/MapServer/tile/{z}/{y}/{x}`) and TMS `{-y}` rows load too <sup>0.13.4</sup>.
+
+**WMTS on a national grid** <sup>new in 0.13.4</sup>. Many mapping agencies publish tiles only on their own grid — swisstopo on LV95, PDOK on RD New, MML on TM35FIN, AdV on UTM. Give the tile address with `{TileMatrix}`, `{TileRow}` and `{TileCol}`, and the grid as `tile-matrix-set`:
+
+```html
+<om-layer id="swiss" type="TileLayer" tile-size="256" time="current"
+          data="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/{Time}/2056/{TileMatrix}/{TileCol}/{TileRow}.jpeg"
+          tile-matrix-set='{"crs": "EPSG:2056", "origin": [2420000, 1350000], "extent": [2420000, 1030000, 2900000, 1350000], "tileSize": 256,
+                            "resolutions": [4000, 3750, 3500, 3250, 3000, 2750, 2500, 2250, 2000, 1750, 1500, 1250, 1000, 750, 650, 500, 250, 100, 50, 20, 10, 5, 2.5, 2, 1.5, 1, 0.5]}'></om-layer>
+```
+
+`tile-matrix-set` takes this short form, the `TileMatrixSet` exactly as the service's GetCapabilities states it (QGIS hands it over as JSON), or an OGC tile matrix set. The layer picks the level nearest the view's resolution and warps each tile onto the map, Web Mercator or projected.
+
+**PMTiles** <sup>new in 0.13.4</sup>. `data="./tiles.pmtiles"` (or `pmtiles://https://…`) reads a single-file tile archive with HTTP Range requests — on an `MVTLayer` for vector tiles, a `TileLayer` for raster. The archive's own zoom range is applied, so deeper zooms overzoom. Gzip-compressed archives are read; brotli and zstd are not.
+
+**Live features from WFS, OGC API Features and ArcGIS FeatureServer** <sup>new in 0.13.4</sup>. Put an extent token in a `GeoJsonLayer`'s `data` and the layer loads the features in view, and again when the view settles somewhere new:
+
+```html
+<om-layer id="roads" type="GeoJsonLayer"
+          data="https://example.com/ogcapi/collections/roads/items?bbox={bbox-crs84}&amp;f=json"></om-layer>
+```
+
+`{bbox-crs84}` is longitude first (OGC API, and ArcGIS `geometry=` with `inSR=4326`); `{bbox-epsg-4326}` is latitude first, as WFS 2.0 wants. WFS `STARTINDEX`, OGC API `next` links and ArcGIS `resultOffset` paging are followed up to `max-features` (default 10,000; anything past it is reported, not drawn). Responses must be GeoJSON.
+
+**Vector tiles in their publisher's style** <sup>new in 0.13.4</sup>. `vector-style="…/style.json"` on an `MVTLayer` draws the tiles with that MapLibre style's fill, line, circle, extrusion and symbol layers — its colours, widths, filters, zoom rules and labels. `vector-style-source` picks the source when the style has several. Web Mercator maps only.
+
+**When a tile server says no.** A failed tile is left empty and the rest of the map draws. Each cause — a server that refuses cross-origin requests, an HTTP error, a WMS error message (quoted) — is reported once per layer as an `om-layer-error` event <sup>0.13.4</sup>, with `detail = {layerId, severity, cause, status?, host, message, fix}`, whether or not the map validates, so a page can tell its readers a layer is missing. A server that sends no CORS headers but whose tiles load as plain images is still shown, drawn under the map <sup>0.13.4</sup>; `cors-fallback="off"` leaves those tiles empty instead. Validation names any tile token the map cannot fill <sup>0.13.3</sup>.
 
 ## Clustering Overlapping Points <sup>new in 0.11.0</sup>
 
@@ -120,6 +173,18 @@ Thousands of points that pile up when zoomed out become count bubbles that split
 `map.clusterLeaves(layerId, clusterId)` returns the rows inside a bubble; the legend adds a bubble row under a clustered layer. A widget button can switch clustering on and off at runtime with `set-layer-attribute` (`{ layer, name: "cluster", value: "true" | "false" }`); `ctx.layers[i].cluster` reports the state.
 
 **Bubbles far out, icons close in**: two layers over the same file with complementary `visible-zoom-range`s — the clustered layer on `[0, 12]` with `cluster-max-zoom="11"`, an `IconLayer` on `[12, 24]`. Clustering is not applied on a projected (`crs=`) sheet; the layer renders unclustered with a warning.
+
+## Features That Appear by Zoom <sup>new in 0.13.5</sup>
+
+`min-zoom-field="minzoom"` hides each row until the map is zoomed in to that row's own value — capitals from the start, towns at 8, villages only up close:
+
+```html
+<om-layer id="places" type="TextLayer" data="./places.geojson"
+          get-position="$geometry.coordinates" get-text="$properties.name"
+          min-zoom-field="minzoom"></om-layer>
+```
+
+A row with no value always shows. The comparison runs on the GPU against the exact zoom, so features appear smoothly during a zoom, and nothing is written to the document, the undo history or a save. It combines with `visible`, `visible-zoom-range` and every `filter-*`, and a hidden feature is not pickable. It is presentation, not a data filter: the `filter` widget and `ctx.stats` still count every row. It uses one of the layer's four GPU filter slots, so at most three `filter-fields` can sit beside it. It does not apply to tiled or aggregation layers, or with `cluster="true"`. In `MapController` and React the property is `minZoomField`.
 
 ## CityJSON 3D City Models
 
@@ -202,6 +267,36 @@ For interactive loading, `<om-widget type="ifc-loader">` is a drop zone that par
 **Placement**: `site-origin="[lng, lat]"`, `site-heading` (degrees clockwise from north), and `site-scale` position the model — they override what the file declares. A model with real georeferencing (`IfcMapConversion`) places itself, but do not trust a declared position without looking: most IFC2x3 exports carry an authoring-tool default location that is indistinguishable from a survey.
 
 **Terrain is yours to author.** The library never writes scene attributes as a side effect: a model that resolves real-world elevation loading on a map with no `terrain` attribute raises a validation **error** (any value satisfies it, including an explicit `terrain="off"`), and a georeferenced model landing on a map with no basemap and no terrain raises a "no spatial context" warning — instead of the map switching either on for you.
+
+## Terrain Below Sea Level <sup>new in 0.13.2</sup>
+
+`terrain="seascape"` is a keyless bathymetry preset: the seafloor worldwide (GEBCO), with regional surveys up to zoom 14. Not for navigation. To fly *down* into it — a canyon, a seabed — let the camera orbit the ground instead of sea level:
+
+```html
+<om-map terrain="seascape" camera-target="terrain" camera-clearance="15"
+        terrain-tint="depth" sea-surface="rgba(40,110,160,0.3)">
+```
+
+- **`camera-target="terrain"`** orbits the ground under the view centre, so zooming in descends. `camera-clearance` keeps the eye that many metres above the ground, for gestures, flights and the zoom buttons alike. Not on a `crs` map.
+- **`map.getCamera()`** reports `altitude`, the `targetElevation` under the view centre and the `clearance` above it, in true metres, for a depth or altitude gauge. `om-view-changed` carries the same three values.
+- **Seeing that it is under water.** `terrain-tint="depth"` shades the seabed by depth; `terrain-tint="slope"` colours ground by steepness (both: `"slope depth"`). `sea-surface` draws a translucent plane at sea level. `terrain-texture-mask="land"` keeps draped imagery on land with the seabed bare; `"sea"` does the reverse.
+
+**Several DEMs on one map.** Rank `<om-terrain>` children in `terrain`: the first-ranked source wins inside its `extent`, and the ground is shared between them cleanly — no z-fighting, no pushing one dataset down to hide it:
+
+```html
+<om-map terrain="survey, context">
+  <om-terrain id="survey" src="./tiles/{z}/{x}/{y}.png" decoder="terrarium"
+              nodata="-32768" extent="[-122.2, 36.6, -121.8, 36.9]" max-zoom="14"></om-terrain>
+  <om-terrain id="context" src="seascape"></om-terrain>
+</om-map>
+```
+
+`nodata` turns a survey's empty cells into holes that show the next source, colour and height; `vertical-offset` corrects a datum difference between sources (`terrain-nodata` / `terrain-vertical-offset` on a single DEM). `texture-max-zoom` keeps draping imagery at its own zoom over a coarser elevation grid. Two commands help you set these up:
+
+- **`npx onlymapjs inspect-terrain page.html`** (or `await map.inspectTerrain()`) reads your terrain tiles and tells you which `vertical-offset` and `nodata` to set.
+- **`npx onlymapjs dem-tiles survey.tif --out tiles`** turns a GeoTIFF DEM into terrain tiles and prints the `<om-terrain>` line to paste. It needs the `geotiff` package installed.
+
+Terrain presets credit their data on the map, in `attributions()` and on cartograph sheets. Since 0.13.2, `mapterhorn` no longer drapes satellite imagery, because its imagery source now needs a key.
 
 ## Cutting, Exporting, and Picking a 3D Scene
 
@@ -352,6 +447,7 @@ To wire your own logic, read the DOM events on `<om-map>`:
 
 - `om-view-changed` fires when the camera settles. `detail` carries the camera and an `origin` of `"user"` or `"programmatic"`. Use `origin` to suppress echoes during state sync. A mouse-wheel zoom on a map with a basemap reports `"user"` <sup>0.12.0</sup>; before, it said `"programmatic"`.
 - `om-map-point` fires on each click or hover. `detail = {coordinate, kind}` — `coordinate` is `[lng, lat]` (or `null` off the map), and `kind` is `"click"` or `"hover"`. It fires on every click and hover, including empty-map clicks a pick discards. This is how you build a tool the `draw` widget does not cover: a distance measurer, a drop-a-pin, a custom rectangle or circle area. Read the coordinate from this event. Do not read deck.gl internals — the map does not expose those. To turn a screen point into a coordinate yourself, call `mapEl.unproject([x, y])` <sup>0.11.5</sup>.
+- `om-layer-error` <sup>0.13.4</sup> fires whenever a layer's tiles or features fail, validating or not. `detail = {layerId, severity, cause, status?, host, message, fix}`; `cause` is `network`, `http`, `service-exception`, `cors-fallback` or `other`. `MapController` has the `onLayerError` twin.
 - `om-tileset-load` gives a `Tile3DLayer`'s live deck `Tileset3D`. `detail = {layerId, tileset}`. Use it for a tool such as region export.
 - `om-route-resolved` fires when a `Route` layer's path is ready. `detail = {layerId, route}` with the normalized geometry, distance, duration, legs, and bounds — see Routes and Live Tracking above.
 - `om-measure` carries the measure widget's whole readout. `detail` has the mode and units, `totalMeters`/`areaMeters2`/`perimeterMeters`, and in volume mode `cutMeters3`/`fillMeters3`/`netMeters3`/`totalMeters3` plus `cellSizeM`, `gsdM`, `cutErrorM3`/`fillErrorM3` and `nodataFraction` (the error model the numbers were computed under), the material-adjusted `cutAdjustedMeters3`/`fillAdjustedMeters3` and `cutMassKg`/`fillMassKg`, and `profileSeries`. A `stale` flag marks the brief window after a footprint commits but before its terrain sample resolves, so you never mistake a previous shape's numbers for the current ones.
@@ -379,7 +475,7 @@ it.
 `crs` draws the whole map in that projection's plane: parallels curve, an equal-area map
 is genuinely equal-area, and a national-grid sheet is drawn in its own grid rather than
 stretched out of Web Mercator. Albers (`EPSG:5070`), the UTM zones, British National
-Grid, Swiss LV95, Lambert 93, RD New and `EPSG:4326` are built in; anything else takes a
+Grid, Swiss LV95, Lambert 93 and RD New are built in; anything else takes a
 `+proj=` string via `OmMap.registerCrs()`. The authored camera **stays geographic** —
 `center` is lng/lat and `zoom` is unchanged — so stories and `seek()` keep working.
 
@@ -388,12 +484,20 @@ than a silent no-op:
 
 | Limit | Why | Instead |
 |---|---|---|
-| A MapLibre basemap | a second renderer with its own Mercator camera | `basemap="none"`, plus an image `TileLayer` for imagery <sup>0.12.0</sup> |
-| Vector, terrain or 3D tile layers (`MVTLayer`, a `.pbf` `TileLayer`, `TerrainLayer`, `Tile3DLayer`) | deck indexes their tiles from a Mercator view | image tiles and relief work; load vectors as GeoJSON |
+| A MapLibre basemap — except `positron`, `liberty` and `bright` <sup>0.13.0</sup> | a second renderer with its own Mercator camera | one of those three presets, or `basemap="none"` plus an image `TileLayer` for imagery <sup>0.12.0</sup> |
+| Terrain or 3D tile layers (`TerrainLayer`, `Tile3DLayer`), or a `.pbf` `TileLayer` | deck indexes their tiles from a Mercator view | image tiles, relief and `MVTLayer` <sup>0.13.0</sup> work; use `MVTLayer` for vector tiles |
 | `terrain` | the 3D surface and its tiles are Mercator throughout | drop it, or stay Mercator |
+| A clip box (`clip-box-min` / `clip-box-max`) | its corners are placed with Mercator arithmetic | drop it, or stay Mercator |
 | `pitch` / `bearing` | the projected view is planimetric | rotate the *frame* in the sheet |
 | H3 / S2 / geohash / quadkey layers | deck builds their geometry from a token, inside the layer | convert the cells to polygons |
-| Changing `crs` after boot | re-ingesting is a remount | author two maps |
+
+**`crs` is live** <sup>new in 0.13.0</sup>. Change it on a mounted map — the attribute, the `set-crs` action (`{ crs: "mercator" }` goes back), `MapController.setCrs`, or React's `crs` prop — and every layer re-projects in place with the camera where it was. A story step can switch the sheet's projection, and undo restores it. A `crs` that cannot resolve is reported and the map stays as it was.
+
+**Most national grids are drawn by the GPU** <sup>new in 0.13.0</sup>. Transverse Mercator (British National Grid, NZTM, SVY21, every UTM zone), Albers (CONUS, Australia), Lambert Conformal Conic (Lambert-93) and Lambert Azimuthal Equal Area (LAEA Europe) are projected per vertex on the graphics card, within a quarter of a pixel of proj4, so a projected map pans as fast as a Web Mercator one. Other projections — the Swiss and Dutch oblique grids, for instance — draw on the CPU as before. `OmMap.configureCrs({ gpuProjection: false })` turns the GPU path off.
+
+**Vector tiles and a vector basemap** <sup>new in 0.13.0</sup>. `MVTLayer` works under every `crs`: each tile is cut to its edge, projected and triangulated off the main thread. `basemap="positron"`, `"liberty"` or `"bright"` draws OpenFreeMap's vector tiles in the projection, in the preset's colours — land, water, parks, buildings, roads, rail, boundaries; no labels yet — credited automatically.
+
+**A geographic `crs` is a warning, not an error** <sup>0.13.0</sup>. `EPSG:4326`, NAD83, ETRS89 or a `+proj=longlat` definition draws as plate carrée — one scale in degrees on both axes, as QGIS or ArcGIS draw an unprojected layout. The warning names the longitude stretch at your centre latitude.
 
 **Imagery works** on a projected map <sup>new in 0.12.0</sup>. An image `TileLayer` (`…/{z}/{x}/{y}.png`, `.jpg`, `.webp`) is warped tile by tile into the projection and lands within a pixel of where it belongs, so a projected map can have a satellite or OpenStreetMap backdrop:
 
