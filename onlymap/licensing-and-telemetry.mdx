@@ -45,6 +45,8 @@ locator insets is credited once, not three times.
 
 A key is **publishable and deployment-restricted**. It is bound to your domains, so it is safe to put in the page source, like a map-provider API key. It verifies offline, with no network round-trip, so it works in CI and in air-gapped environments. For licensing questions, see [nikaplanet.com/onlymap](https://www.nikaplanet.com/onlymap).
 
+**Which sites a key covers.** Each domain on a key is matched against the page's host. `acme.com` covers exactly that host, not `www.acme.com`; `*.acme.com` covers `acme.com` itself and every subdomain at any depth, such as `www.acme.com` and `maps.eu.acme.com`. A map inside an `<iframe srcdoc>` <sup>since 0.13.7</sup>, the way documentation sites, notebooks and CMS pages embed a live map, counts as the site that embeds it. An iframe sandboxed without `allow-same-origin` has no site of its own, so no key can license it.
+
 **When a key expires** <sup>new in 0.13.6</sup>, the map does not break: it returns to the free plan — the badge comes back and the free-plan limits apply — and shows a dismissible notice at the top of the map: *"Your API key has expired, please contact us if you wish to renew it."* One dismissal covers every map on the page until it reloads. Expiry is checked when the page loads. Only an expired key is shown to visitors; a malformed key, or one for another domain, is a console warning.
 
 A key can also be scoped to one or more packaged applications, for a map shipped inside a native app shell rather than served from a domain. The app passes its own identifier at startup:
