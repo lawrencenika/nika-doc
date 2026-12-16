@@ -118,6 +118,11 @@ you.
   recording switch, `<script>` tags are removed (they never execute under
   `innerHTML`, and a second OnlyMap runtime would fail deck.gl's
   duplicate-version check), and `loop` is stripped. Each warns once.
+- **Text pins are in the frame; wait budgets grow with them.** An `<om-pin>`
+  <sup>OnlyMap 0.16.2</sup> is drawn on the map canvas, and on a map with pins
+  `whenSettled()` and `snapshot()` also wait, for up to 10 seconds, for the pins'
+  web fonts and their ground on terrain — so a frame never shows a stand-in font.
+  Maps without pins capture exactly as before.
 - **Concurrency turns over.** Measured on a basemap scene: `2` → 1.66×,
   `4` → 1.90×, `8` → **slower than 4**. Use `--concurrency 2`; every worker is
   a browser tab with a cold tile cache, so start at `1` on metered providers.

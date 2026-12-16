@@ -8,12 +8,14 @@ icon: "code"
 
 A small set of elements follows one rule. An attribute is the kebab-case form of a deck.gl prop (`radius-units` → `radiusUnits`). A `get-*` attribute is a data-driven accessor.
 
-- **`<om-map>`** — the root element. Give it a height. A custom element is inline by default and collapses to zero size, so a bare map shows nothing. Set `om-map { display: block; height: 100vh }` (with `html, body { height: 100% }`), or put the map in a sized container. Without a height the library fills a sized parent or falls back to a 400px default, and it warns in the console if the map still has no size. It takes `center`, `zoom`, `pitch`, and `bearing`; `max-pitch` and `min-zoom` <sup>0.8.1 / 0.8.3</sup> cap the tilt and floor the zoom-out for a kiosk or embedded map, and are never applied automatically. `crs="EPSG:5070"` <sup>0.10.0</sup> draws the whole map in a real projection — see [Cartographic Maps](#cartographic-maps). `basemap` takes a free preset (`positron`, `liberty`, `dark-matter`, `osm`, `satellite` <sup>0.11.10</sup>, …), a style URL, or `"none"`, and it switches live. `satellite` is keyless imagery of the whole world — EOX's Sentinel-2 cloudless mosaic (2016), commercial use allowed with the credit it shows — detailed to about zoom 13–14; for street-level or recent imagery use the keyed `maptiler-satellite`. The 3D scene is also attributes: `terrain="terrarium"` (or a DEM tile URL) adds elevation, and `lighting="daylight|studio|flat|custom"` with `lighting-*` attributes lights it. Add `validate` for an error panel on the page while you author.
-- **`<om-layer>`** — any registered deck.gl layer type, by name. `id` is required. `label` and `color` feed the legend; `listed="false"` keeps a helper layer out of the legend and layer switcher <sup>0.13.5</sup>. Under active terrain, a geographic layer drapes onto the surface by default (set `terrain="drape|offset|off"` per layer).
-- **`<om-widget>`** — a UI panel: `legend`, `layer-switcher`, `basemap-switcher`, `lighting`, `zoom-controls`, `undo-redo`, `scale-bar`, `attribution`, `filter`, `time-slider`, `vega-lite`, `draw`, `player`, `widgets-toggle` — or your own HTML with a `<script type="om/widget">` block. You can theme every built-in widget with `--om-widget-*` CSS custom properties from plain page CSS. The library manages placement (see below).
+- **`<om-map>`** — the root element. Give it a height. A custom element is inline by default and collapses to zero size, so a bare map shows nothing. Set `om-map { display: block; height: 100vh }` (with `html, body { height: 100% }`), or put the map in a sized container. Without a height the library fills a sized parent or falls back to a 400px default, and it warns in the console if the map still has no size. It takes `center`, `zoom`, `pitch`, and `bearing`; `max-pitch` and `min-zoom` <sup>0.8.1 / 0.8.3</sup> cap the tilt and floor the zoom-out for a kiosk or embedded map, and are never applied automatically. `crs="EPSG:5070"` <sup>0.10.0</sup> draws the whole map in a real projection — see [Cartographic Maps](#cartographic-maps). `basemap` takes a free preset (`positron`, `liberty`, `dark-matter`, `osm`, `satellite` <sup>0.11.10</sup>, …), a style URL, or `"none"`, and it switches live. `satellite` is keyless imagery of the whole world — EOX's Sentinel-2 cloudless mosaic (2016), commercial use allowed with the credit it shows — detailed to about zoom 13–14; for street-level or recent imagery use the keyed `maptiler-satellite`. The 3D scene is also attributes: `terrain="terrarium"` (or a DEM tile URL) adds elevation, and `lighting="daylight|studio|flat|custom"` with `lighting-*` attributes lights it. `max-bounds` <sup>0.16.6</sup> and `double-click-zoom="false"` <sup>0.16.0</sup> are further [camera limits](#camera-limits); `sync-camera` <sup>0.16.6</sup> links two maps and `swipe-position` <sup>0.16.8</sup> places the swipe divider (see [Comparing Layers and Maps](#comparing-layers-and-maps)); `time` <sup>0.16.8</sup> is the map's [clock](#one-clock-for-several-layers). Add `validate` for an error panel on the page while you author.
+- **`<om-layer>`** — any registered deck.gl layer type, by name. `id` is required. `label` and `color` feed the legend; `listed="false"` keeps a helper layer out of the legend and layer switcher <sup>0.13.5</sup>. Under active terrain, a geographic layer drapes onto the surface by default (set `terrain="drape|offset|off"` per layer). `editable` <sup>0.14.0</sup> lets readers reshape its features, `swipe="left|right"` <sup>0.16.8</sup> puts it on one side of the swipe divider, and `time-field` <sup>0.16.8</sup> puts its rows on the map's clock.
+- **`<om-widget>`** — a UI panel: `legend`, `layer-switcher`, `basemap-switcher`, `lighting`, `zoom-controls`, `undo-redo`, `scale-bar`, `attribution`, `filter`, `time-slider`, `vega-lite`, `draw` (with `edit` <sup>0.14.0</sup> and `text` <sup>0.16.2</sup> modes), `player`, `widgets-toggle` — or your own HTML with a `<script type="om/widget">` block. You can theme every built-in widget with `--om-widget-*` CSS custom properties from plain page CSS. The library manages placement (see below).
 - **`<om-overlay>`** — HTML anchored to a coordinate, the current selection, or a feature's geometry. `{{field}}` inserts a value from the picked feature, HTML-escaped by default.
 - **`<om-behavior>`** — a declarative interaction: `on="click|hover|drag|load|data-loaded"` runs a named action.
 - **`<om-story>` / `<om-step>`** — a storyboard. Each step fires actions on a timeline. The `player` widget plays, pauses, and scrubs it.
+- **`<om-pin>`** <sup>0.16.2</sup> — a short text label at a point that appears in exports, print and video. See [Text Pins](#text-pins).
+- **`<om-state>`** <sup>0.16.0</sup> — keeps the reader's session in a file beside the page, or in the browser. Needs the `@nika-js/onlymap/state` extension script. See [Sessions](#sessions).
 - **`<om-fallback>`** — content that shows where scripts do not run (chat-app and email file previews). The library hides it after the map starts.
 
 Always write explicit closing tags (`<om-layer …></om-layer>`). Do not self-close a custom element. Give every layer a stable `id`.
@@ -46,14 +48,25 @@ get-text="formatDate($time, 'datetime', 'UTC')"
 
 The built-in functions include `scale()`, `colorRamp()`, `clamp()`, `lerp()`, `formatDate()`, and `Math.*`. `scale()` needs an explicit `domain=`, and its kind must match its range: `sequential`/`diverging` interpolate color stops, `linear`/`sqrt`/`log`/`pow` interpolate numbers (sizes, radii, widths), and `threshold` maps either — a mismatch is a compile error rather than an invisible layer. `pow` takes a trailing `exponent=` (`scale($v, pow, [0, 30], domain=[0, 100], exponent=2)`); for a straight line use `linear`. The compiler is an AST whitelist, not an eval, so untrusted, agent-written expressions are safe by design. To use arbitrary JavaScript, you must add an explicit `js` opt-in on the layer.
 
+In React, the same expression strings go in the camelCase prop (`getPosition="[$lon, $lat]"`), and a plain function works too (`getPosition={(d) => [d.lon, d.lat]}`).
+
 When the class boundaries should come from the data itself rather than a hand-written `domain=`, use classification attributes instead of an expression: `classify-by="magnitude"` on a layer computes class breaks from the loaded rows and colors the fill. `classify-scale` picks the method — `quantile` (the default, equal counts per class), `equal-interval` (equal spans), or `jenks` (natural breaks) — `classify-classes` sets 2–12 classes (default 5), and `classify-ramp` names one of 14 built-in color ramps (`viridis`, `plasma`, `turbo`, `blues`, `reds`, `ylorrd`, `rdbu`, `spectral`, …). The legend shows the computed class rows automatically. A hand-authored fill color always wins over classification, and `OmMap.validate` names the conflict. A URL-backed layer classifies when its data arrives.
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="quakes" type="ScatterplotLayer" data="./quakes.csv"
           get-position="[$longitude,$latitude]" radius="6" radius-units="pixels"
           classify-by="mag" classify-scale="jenks" classify-classes="5"
           classify-ramp="viridis"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="quakes" type="ScatterplotLayer" data="./quakes.csv"
+         getPosition="[$longitude,$latitude]" getRadius={6} radiusUnits="pixels"
+         classifyBy="mag" classifyScale="jenks" classifyClasses={5}
+         classifyRamp="viridis" />
+```
+</CodeGroup>
 
 Dashed lines are a single attribute — `dash="[6, 3]"` (or SVG-style `dash="6 3"`, plus optional `dash-justified`) on a line layer (`PathLayer`, `GeoJsonLayer`, `PolygonLayer`, `TripsLayer`). The values are `[dashLength, gapLength]` in the same units as the line width; you do not wire deck.gl's `PathStyleExtension` yourself.
 
@@ -80,8 +93,10 @@ Dashed lines are a single attribute — `dash="[6, 3]"` (or SVG-style `dash="6 3
 | WMTS on a national grid | `{TileMatrix}/{TileRow}/{TileCol}` plus `tile-matrix-set` <sup>0.13.4</sup> |
 | PMTiles | `data="./tiles.pmtiles"` on an `MVTLayer` (vector) or `TileLayer` (raster) <sup>0.13.4</sup> |
 | WFS / OGC API Features / ArcGIS FeatureServer | `data="…/items?bbox={bbox-crs84}&f=json"` on a `GeoJsonLayer` — loads the features in view <sup>0.13.4</sup> |
+| STAC catalog <sup>0.16.1</sup> | `data="./stac/catalog.json"` on a `GeoJsonLayer` — one footprint per item; also an Item, an ItemCollection or a stac-geoparquet file; see [STAC Catalogs](#stac-catalogs) |
+| STAC API item search <sup>0.16.3</sup> | `data="…/search?collections=…&bbox=…&limit=500"` (or `…/collections/<id>/items`) on a `GeoJsonLayer` — a page at a time |
 | Drawing store | `data="draw:sketch"` + `<om-widget type="draw" target="sketch">` |
-| GeoTIFF / COG raster | `<om-layer type="COGLayer" src="./dem.tif" min="0" max="1900" colormap="viridis">` |
+| GeoTIFF / COG raster | `<om-layer type="COGLayer" src="./dem.tif" min="0" max="1900" colormap="viridis">` — band math with `index` or `expr` <sup>0.16.0</sup>; a dated series with `scenes` or `times` <sup>0.16.8</sup> |
 | Zarr / GeoZarr raster | `<om-layer type="ZarrLayer" src="./x.zarr" variable="temp" select="time=0" colormap="viridis" min="…" max="…">` — chunked N-D arrays; see below |
 | Drone JPEG image | `<om-layer type="ImageOverlay" src="./DJI_0123.jpg" georeference="exif">` — georeferenced photo overlay; see below |
 
@@ -89,20 +104,33 @@ Dashed lines are a single attribute — `dash="[6, 3]"` (or SVG-style `dash="6 3
 
 A file in a national grid or other local coordinate system lands where it belongs <sup>0.12.0</sup> — see [Data in a local grid](#data-in-a-local-grid).
 
-You can add custom formats and stream decoders with `OmMap.registerFormat` and `OmMap.registerSource`. For an authenticated endpoint, use `OmMap.configureData({ headers, credentials, fetch })`. Credentials do not belong in the markup.
+You can add custom formats and stream decoders with `OmMap.registerFormat` and `OmMap.registerSource`. For an authenticated endpoint, use `OmMap.configureData({ headers, credentials, fetch })`. Credentials do not belong in the markup. Since 0.16.3 the same login goes with `COGLayer` and `ZarrLayer` requests — see [Rasters Behind a Login or Offline](#rasters-behind-a-login-or-offline).
 
-A raster is the one exception to the `data` attribute. The layer's own reader streams a GeoTIFF as tiles, with HTTP Range requests against a Cloud-Optimized GeoTIFF. It does not parse the raster into rows, so you use `src`. Set `min` and `max` for float or 16-bit data; the default stretch is 0–255. A single-band source takes a bundled `colormap` (`viridis`, `terrain`, `rdbu`, …). A source with 3 or more bands composites as RGB, with no attributes. A restretch or a recolor is a GPU uniform update, so the tiles are not fetched again. The legend shows the colormap ramp automatically.
+A raster is the one exception to the `data` attribute. The layer's own reader streams a GeoTIFF as tiles, with HTTP Range requests against a Cloud-Optimized GeoTIFF. It does not parse the raster into rows, so you use `src`. Set `min` and `max` for float or 16-bit data; the default stretch is 0–255. A single-band source takes a bundled `colormap` (`viridis`, `terrain`, `rdbu`, …). A source with 3 or more bands composites as RGB, with no attributes. A restretch or a recolor is a GPU uniform update, so the tiles are not fetched again. The legend shows the colormap ramp automatically. In React, a `COGLayer`'s file is deck's own prop name, `geotiff`.
 
 ## Web Map Services <sup>new in 0.13.3</sup>
 
 A WMS answers "draw me this area". A raster `TileLayer` asks it once per tile, so the pictures arrive and cache like any tile pyramid. Write the GetMap request as the service documents it, and leave tokens where each tile's own values go:
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="modis" type="TileLayer" tile-size="512" max-zoom="8"
           data="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;VERSION=1.3.0&amp;REQUEST=GetMap&amp;LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&amp;STYLES=&amp;FORMAT=image/jpeg&amp;CRS=EPSG:3857&amp;TIME={time}&amp;WIDTH={width}&amp;HEIGHT={height}&amp;BBOX={bbox-epsg-3857}"
           time="2026-07-14"></om-layer>
 <om-widget type="time-slider" layer="modis" times="2026-07-14/2026-07-20/P1D" duration="10s" loop></om-widget>
 ```
+
+```tsx React
+<OmLayer id="modis" type="TileLayer" tileSize={512} maxZoom={8}
+         data="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&TIME={time}&WIDTH={width}&HEIGHT={height}&BBOX={bbox-epsg-3857}"
+         time="2026-07-14" times="2026-07-14/2026-07-20/P1D" />
+<OmWidget position="bottom-start">
+  <OmTimeSlider layers={["modis"]} duration={10000} loop />
+</OmWidget>
+```
+</CodeGroup>
+
+In React the dates go on the layer as `times`, and `<OmTimeSlider>` steps them (see [One Clock for Several Layers](#one-clock-for-several-layers)); a JSX string takes a plain `&`, not `&amp;`.
 
 | Token | Filled with |
 |---|---|
@@ -117,12 +145,21 @@ WMS tiles work on Web Mercator and projected maps alike, and in cartograph frame
 
 **WMTS on a national grid** <sup>new in 0.13.4</sup>. Many mapping agencies publish tiles only on their own grid — swisstopo on LV95, PDOK on RD New, MML on TM35FIN, AdV on UTM. Give the tile address with `{TileMatrix}`, `{TileRow}` and `{TileCol}`, and the grid as `tile-matrix-set`:
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="swiss" type="TileLayer" tile-size="256" time="current"
           data="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/{Time}/2056/{TileMatrix}/{TileCol}/{TileRow}.jpeg"
           tile-matrix-set='{"crs": "EPSG:2056", "origin": [2420000, 1350000], "extent": [2420000, 1030000, 2900000, 1350000], "tileSize": 256,
                             "resolutions": [4000, 3750, 3500, 3250, 3000, 2750, 2500, 2250, 2000, 1750, 1500, 1250, 1000, 750, 650, 500, 250, 100, 50, 20, 10, 5, 2.5, 2, 1.5, 1, 0.5]}'></om-layer>
 ```
+
+```tsx React
+<OmLayer id="swiss" type="TileLayer" tileSize={256} time="current"
+         data="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/{Time}/2056/{TileMatrix}/{TileCol}/{TileRow}.jpeg"
+         tileMatrixSet={{ crs: "EPSG:2056", origin: [2420000, 1350000], extent: [2420000, 1030000, 2900000, 1350000], tileSize: 256,
+                          resolutions: [4000, 3750, 3500, 3250, 3000, 2750, 2500, 2250, 2000, 1750, 1500, 1250, 1000, 750, 650, 500, 250, 100, 50, 20, 10, 5, 2.5, 2, 1.5, 1, 0.5] }} />
+```
+</CodeGroup>
 
 `tile-matrix-set` takes this short form, the `TileMatrixSet` exactly as the service's GetCapabilities states it (QGIS hands it over as JSON), or an OGC tile matrix set. The layer picks the level nearest the view's resolution and warps each tile onto the map, Web Mercator or projected.
 
@@ -130,10 +167,17 @@ WMS tiles work on Web Mercator and projected maps alike, and in cartograph frame
 
 **Live features from WFS, OGC API Features and ArcGIS FeatureServer** <sup>new in 0.13.4</sup>. Put an extent token in a `GeoJsonLayer`'s `data` and the layer loads the features in view, and again when the view settles somewhere new:
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="roads" type="GeoJsonLayer"
           data="https://example.com/ogcapi/collections/roads/items?bbox={bbox-crs84}&amp;f=json"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="roads" type="GeoJsonLayer"
+         data="https://example.com/ogcapi/collections/roads/items?bbox={bbox-crs84}&f=json" />
+```
+</CodeGroup>
 
 `{bbox-crs84}` is longitude first (OGC API, and ArcGIS `geometry=` with `inSR=4326`); `{bbox-epsg-4326}` is latitude first, as WFS 2.0 wants. WFS `STARTINDEX`, OGC API `next` links and ArcGIS `resultOffset` paging are followed up to `max-features` (default 10,000; anything past it is reported, not drawn). Responses must be GeoJSON.
 
@@ -145,13 +189,24 @@ WMS tiles work on Web Mercator and projected maps alike, and in cartograph frame
 
 Thousands of points that pile up when zoomed out become count bubbles that split apart as the reader zooms in. It is one attribute on the layer, not a different layer type — the layer keeps its id, its data, its own colours and sizes for the points that stand alone, its popups and its actions:
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="plants" type="ScatterplotLayer" data="./plants.csv"
           get-position="[$lon, $lat]" color="#2563eb" radius="4" radius-units="pixels"
           cluster="true" cluster-properties="sum:capacity_mw,mode:fuel"
           get-cluster-fill-color="$mode_fuel == 'Hydro' ? '#0ea5e9' : '#64748b'"
           pickable></om-layer>
 ```
+
+```tsx React
+<OmLayer id="plants" type="ScatterplotLayer" data="./plants.csv"
+         getPosition="[$lon, $lat]" color="#2563eb" getFillColor={[37, 99, 235]}
+         getRadius={4} radiusUnits="pixels"
+         cluster clusterProperties="sum:capacity_mw,mode:fuel"
+         getClusterFillColor="$mode_fuel == 'Hydro' ? '#0ea5e9' : '#64748b'"
+         pickable />
+```
+</CodeGroup>
 
 `cluster="true"` works on `ScatterplotLayer`, `GeoJsonLayer` (Point features only — lines and polygons refuse with a structured error) and `IconLayer`. `cluster-radius` (screen pixels, 50), `cluster-max-zoom` (16) and `cluster-min-points` (2) use the names MapLibre users already know.
 
@@ -170,6 +225,8 @@ Thousands of points that pile up when zoomed out become count bubbles that split
 <om-behavior on="hover" layer="plants" pick="cluster" action="show-tooltip" template="#bubble-tip"></om-behavior>
 ```
 
+React has no `<om-behavior>`: `onClick` and `onHover` on the `<OmLayer>` receive the pick, and a bubble's pick carries `cluster: true`, `count` and the aggregates, which tells it from a point.
+
 `map.clusterLeaves(layerId, clusterId)` returns the rows inside a bubble; the legend adds a bubble row under a clustered layer. A widget button can switch clustering on and off at runtime with `set-layer-attribute` (`{ layer, name: "cluster", value: "true" | "false" }`); `ctx.layers[i].cluster` reports the state.
 
 **Bubbles far out, icons close in**: two layers over the same file with complementary `visible-zoom-range`s — the clustered layer on `[0, 12]` with `cluster-max-zoom="11"`, an `IconLayer` on `[12, 24]`. Clustering is not applied on a projected (`crs=`) sheet; the layer renders unclustered with a warning.
@@ -178,11 +235,19 @@ Thousands of points that pile up when zoomed out become count bubbles that split
 
 `min-zoom-field="minzoom"` hides each row until the map is zoomed in to that row's own value — capitals from the start, towns at 8, villages only up close:
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="places" type="TextLayer" data="./places.geojson"
           get-position="$geometry.coordinates" get-text="$properties.name"
           min-zoom-field="minzoom"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="places" type="TextLayer" data="./places.geojson"
+         getPosition="$geometry.coordinates" getText="$properties.name"
+         minZoomField="minzoom" />
+```
+</CodeGroup>
 
 A row with no value always shows. The comparison runs on the GPU against the exact zoom, so features appear smoothly during a zoom, and nothing is written to the document, the undo history or a save. It combines with `visible`, `visible-zoom-range` and every `filter-*`, and a hidden feature is not pickable. It is presentation, not a data filter: the `filter` widget and `ctx.stats` still count every row. It uses one of the layer's four GPU filter slots, so at most three `filter-fields` can sit beside it. It does not apply to tiled or aggregation layers, or with `cluster="true"`. In `MapController` and React the property is `minZoomField`.
 
@@ -201,27 +266,49 @@ National grids (NL, CH, DE, JP, AT, SG) reproject automatically, axis order incl
 
 `type="ImageOverlay"` drops a geotagged drone photo onto the map. It is the OnlyMap-owned preprocessing path over deck.gl's `BitmapLayer`: the browser reads the JPEG's EXIF + DJI XMP, computes an axis-aligned WGS84 footprint, bakes the camera yaw and any upside-down roll correction into the pixels, and renders the processed image at those bounds.
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="survey-photo" type="ImageOverlay"
           src="./DJI_0123.jpg" georeference="exif" opacity="0.8"></om-layer>
 ```
 
+```tsx React
+<OmLayer id="survey-photo" type="ImageOverlay"
+         src="./DJI_0123.jpg" georeference="exif" opacity={0.8} />
+```
+</CodeGroup>
+
 The JPEG must carry GPS latitude/longitude, a positive `RelativeAltitude`, image dimensions, and gimbal yaw/pitch. Known DJI and Parrot cameras use a bundled sensor database; focal length comes from EXIF and is never guessed. For an unlisted camera, supply the physical sensor size (and focal length if EXIF omits it):
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="survey-photo" type="ImageOverlay"
           src="./survey.jpg" georeference="exif"
           sensor-width-mm="13.2" sensor-height-mm="8.8" focal-length-mm="8.8"></om-layer>
 ```
 
+```tsx React
+<OmLayer id="survey-photo" type="ImageOverlay"
+         src="./survey.jpg" georeference="exif"
+         sensorWidthMm={13.2} sensorHeightMm={8.8} focalLengthMm={8.8} />
+```
+</CodeGroup>
+
 The source follows `OmMap.configureData` for authenticated endpoints, and `map.ready` waits for the image to resolve; a failed image is logged and skipped rather than rendering wrong.
 
 **Persist once, reconstruct cheaply.** For saved or collaborative maps, preprocess a file once with `OmMap.resolveImageOverlay(file)` → `{ image, bounds, metadata }`, upload the returned image, and store its bounds. Reconstructing with explicit `bounds` skips all fetching and EXIF work:
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="survey-photo" type="ImageOverlay"
           src="./processed/0123.png" bounds="[103.841,1.286,103.845,1.290]"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="survey-photo" type="ImageOverlay"
+         src="./processed/0123.png" bounds={[103.841, 1.286, 103.845, 1.290]} />
+```
+</CodeGroup>
 
 This is a visualization-grade flat-ground estimate (pinhole camera, pitch-adjusted center, axis-aligned bbox), not orthorectification. Terrain relief, lens distortion, and a perspective-correct four-corner footprint are not modeled; large orthomosaics belong in a Cloud-Optimized GeoTIFF via `COGLayer`.
 
@@ -229,7 +316,8 @@ This is a visualization-grade flat-ground estimate (pinhole camera, pitch-adjust
 
 `type="ZarrLayer"` renders chunked, N-dimensional array data (climate and weather grids, datacubes) on the GPU. It is built on `@developmentseed/deck.gl-zarr` and zarrita, and loads on first use. Styling — `min`, `max`, `colormap`, `nodata` — and the legend work exactly like `COGLayer`.
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="temp" type="ZarrLayer"
           src="https://example.com/store.zarr"
           variable="temperature" select="time=0"
@@ -237,22 +325,176 @@ This is a visualization-grade flat-ground estimate (pinhole camera, pitch-adjust
           colormap="turbo" min="-35" max="40"></om-layer>
 ```
 
+```tsx React
+<OmLayer id="temp" type="ZarrLayer"
+         src="https://example.com/store.zarr"
+         variable="temperature" select="time=0"
+         bounds={[-30, 25, 40, 72]} crs="EPSG:4326" spatialDims="latitude longitude"
+         colormap="turbo" rescaleMin={-35} rescaleMax={40} />
+```
+</CodeGroup>
+
+In React a raster's `min` and `max` are deck's own names, `rescaleMin` and `rescaleMax` (and `nodata` is `nodataOverride`).
+
 - `src` (required) — the `.zarr` store URL. Like `COGLayer`, chunks stream through the layer's own reader; they are never parsed rows.
 - `variable` — the array within the store to render.
 - `select` — pin every non-spatial dimension: `"time=0"`, `"init_time=0, lead_time=0, ensemble_member=0"`. The two spatial dimensions are handled for you; a 2-D array needs no `select`. Changing `select` re-slices without reopening the store, so you can animate a time axis by rewriting the attribute.
 - A **GeoZarr**-compliant store georeferences itself. A **plain Zarr** needs manual `bounds="[west,south,east,north]"`, `crs="EPSG:4326"`, and `spatial-dims="<yName> <xName>"` (the two spatial dimension names).
 
-**External / remote stores.** `src` can be any absolute URL, and a remote store needs no server setup — a static host (S3, GCS, a CDN, any object store) serves Zarr's chunk files natively. Two current constraints: the store is fetched directly from the browser, so it must be **CORS-enabled** (`Access-Control-Allow-Origin`); and it must be **public** — authenticated stores that need a header or token are not yet supported (the layer does not route through `OmMap.configureData`). Also mind the store's chunking: a dataset chunked coarsely over its non-spatial dimensions (for example, every forecast step in one chunk) decodes far more than the single pinned frame needs.
+**External / remote stores.** `src` can be any absolute URL, and a remote store needs no server setup — a static host (S3, GCS, a CDN, any object store) serves Zarr's chunk files natively. The store is fetched directly from the browser, so it must be **CORS-enabled** (`Access-Control-Allow-Origin`). A store **behind a login** works since 0.16.3: every request for it carries the headers, credentials or custom `fetch` given to `OmMap.configureData` — see [Rasters Behind a Login or Offline](#rasters-behind-a-login-or-offline). Also mind the store's chunking: a dataset chunked coarsely over its non-spatial dimensions (for example, every forecast step in one chunk) decodes far more than the single pinned frame needs.
+
+**Pixel values** <sup>new in 0.16.6</sup>. A click, a hover or `pickAt` on a `ZarrLayer` reports the value the store holds under the pointer for the slice on screen, as on a `COGLayer` — so `{{value}}` in an overlay or tooltip needs no extra wiring. A float64 or integer store reports its exact number. A value counts as nodata when it equals the layer's `nodata` or is NaN; the store's own fill value (usually 0) is not treated as missing, so name it with `nodata="…"`. To hold the values, a Zarr layer keeps each loaded tile in memory, as a `COGLayer` does; `identify="off"` turns inspection off and keeps memory as it was.
+
+## Band Math on Rasters <sup>new in 0.16.0</sup>
+
+A `COGLayer` can compute one value per pixel from its bands — a vegetation or water index — on the GPU, coloured and legended like a single band. Use a preset with `index`, or write the formula with `expr`:
+
+<CodeGroup>
+```html HTML
+<!-- A preset: its window, colormap and legend title come with it. -->
+<om-layer id="ndvi" type="COGLayer" src="./sentinel2.tif"
+          band-names="blue,green,red,nir" band-scale="0.0001" band-offset="-0.1"
+          index="ndvi"></om-layer>
+
+<!-- Your own formula. -->
+<om-layer id="ndwi" type="COGLayer" src="./sentinel2.tif"
+          band-names="blue,green,red,nir" band-scale="0.0001" band-offset="-0.1"
+          expr="($green - $nir) / ($green + $nir)" min="-0.5" max="0.5" colormap="rdbu"></om-layer>
+```
+
+```tsx React
+<OmLayer id="ndvi" type="COGLayer" geotiff="./sentinel2.tif"
+         bandNames="blue,green,red,nir" bandScale={0.0001} bandOffset={-0.1}
+         index="ndvi" />
+
+<OmLayer id="ndwi" type="COGLayer" geotiff="./sentinel2.tif"
+         bandNames="blue,green,red,nir" bandScale={0.0001} bandOffset={-0.1}
+         expr="($green - $nir) / ($green + $nir)" rescaleMin={-0.5} rescaleMax={0.5} colormap="rdbu" />
+```
+</CodeGroup>
+
+- **`index`** — `ndvi`, `ndwi`, `ndmi`, `nbr`, `ndsi`, `savi`, `evi` or `vari`. Each brings its window, colormap and legend title; an authored `min`, `max` or `colormap` overrides them.
+- **`expr`** — numbers, `+ - * /`, parentheses, `Math.abs/min/max/sqrt/pow/log/exp` and `clamp(x, lo, hi)`, over up to four bands. There are no comparisons or conditionals: classes belong to the colormap and the window. Without `min`/`max` the window is the 2nd–98th percentile of a coarse sample.
+- **Bands.** `$1`, `$2`, … (1-based) always work. `$name` needs `band-names`: the file's bands in order, as STAC common names (`red`, `green`, `blue`, `nir`, `swir16`, `swir22`), which is what the presets look up. Do not guess a sensor's band order — Sentinel-2's near-infrared is B08, Landsat 8/9's is band 5.
+- **`band-scale` / `band-offset`** convert raw values before the formula. Sentinel-2 L2A needs `band-scale="0.0001" band-offset="-0.1"`: its files carry no scale or offset, and without them NDVI comes out wrong but plausible. A file's own scale and offset tags are used when present.
+
+Pixels where the formula is invalid — an input is nodata or NaN, a division by zero — are transparent. Changing the formula repaints from the tiles already in memory, and a click on a pixel reports the computed value as `{{value}}` <sup>0.16.0</sup>. Band math does not combine with `bands` (the formula picks its bands) or `shading`, and reads one file: an index from one-file-per-band scenes is not supported yet. The "Compute a vegetation index" example is a playground — type a formula and the map redraws.
+
+## STAC Catalogs <sup>new in 0.16.1</sup>
+
+Point a layer's `data` at a [STAC](https://stacspec.org/) catalog and the map draws the footprint of every item it links to. A click can open an item's image. It works for a catalog that is not on the internet — one on a laptop, a network drive or an office server.
+
+<CodeGroup>
+```html HTML
+<om-map center="[-112.17, 36.2]" zoom="9" basemap="none">
+  <!-- Where a clicked item's image opens. A hidden COG layer may have no src yet. -->
+  <om-layer id="image" type="COGLayer" visible="false"></om-layer>
+
+  <!-- One footprint per item in the catalog. -->
+  <om-layer id="scenes" type="GeoJsonLayer" data="./stac/catalog.json" pickable
+            get-fill-color="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]"
+            get-line-color="[30, 60, 120]"></om-layer>
+
+  <om-behavior on="click" layer="scenes" action="show-stac-asset" target="image"></om-behavior>
+</om-map>
+```
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer } from "@nika-js/onlymap/react";
+import { stacImage, type StacImage } from "@nika-js/onlymap";
+
+function Scenes() {
+  const [image, setImage] = useState<StacImage | null>(null);
+  return (
+    <OmMap center={[-112.17, 36.2]} zoom={9} style={{ height: "100vh" }}>
+      {image && <OmLayer id="image" type="COGLayer" {...image.layerProps} />}
+      <OmLayer id="scenes" type="GeoJsonLayer" data="./stac/catalog.json" pickable
+               getFillColor="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]"
+               getLineColor="[30, 60, 120]"
+               onClick={(s) => {
+                 const found = stacImage(s.object); // or stacImage(s.object, { asset: "red" })
+                 if ("error" in found) console.warn(found.error);
+                 else setImage(found);
+               }} />
+    </OmMap>
+  );
+}
+```
+</CodeGroup>
+
+- **What `data` accepts.** A Catalog or Collection (followed through sub-catalogs up to 16 levels deep), a single Item, an ItemCollection such as a saved search result, or a stac-geoparquet file. Nothing in the markup says "STAC": the file names itself.
+- **Field names with a colon.** `eo:cloud_cover` is also `$eo_cloud_cover` and `{{eo_cloud_cover}}`, and `$collection` is the item's collection. The original names still work in `field="…"`, and a layer saved after editing does not write the copies.
+- **Opening an image.** `show-stac-asset` points the target `COGLayer` at the clicked item's overview or visual image (then a `data` COG, then any GeoTIFF), or the asset you name with `asset="red"`, and copies the scale and offset the item states into `band-scale` / `band-offset` — which [band math](#band-math-on-rasters) on Sentinel-2 needs. It never picks a JPEG 2000 file or an `s3://` link, which a browser cannot draw. One undo takes the change back.
+- **In React** <sup>new in 0.16.10</sup> the action has nothing to write to, because the page owns its layers. `stacImage(selection.object)` returns the same image as `layerProps` (`{ geotiff, bandScale?, bandOffset? }`) — spread it whole, so a scene that states no scale drops the last one's. It finds the item that was clicked even when two collections share its id, and returns `{ error }` when there is nothing a browser can draw.
+- **Large catalogs** load 2,000 items at a time (`max-features` changes that) and say when more remain. The `load-more` action, or `await map.loadMore("scenes")`, loads the next page, taking the collections in the current view first. A layer holds up to 20,000 items; for more, point `data` at one stac-geoparquet file.
+
+**A STAC API search** <sup>new in 0.16.3</sup>. Put the search in the URL and the layer draws the items the API answers with:
+
+<CodeGroup>
+```html HTML
+<om-layer id="scenes" type="GeoJsonLayer" pickable
+          data="https://stac.example.com/search?collections=sentinel-2-l2a&amp;bbox=-112.6,35.9,-111.7,36.5&amp;datetime=2025-07-01/2025-07-31&amp;limit=500"
+          get-fill-color="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]"></om-layer>
+```
+
+```tsx React
+<OmLayer id="scenes" type="GeoJsonLayer" pickable
+         data="https://stac.example.com/search?collections=sentinel-2-l2a&bbox=-112.6,35.9,-111.7,36.5&datetime=2025-07-01/2025-07-31&limit=500"
+         getFillColor="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]" />
+```
+</CodeGroup>
+
+One collection's items work the same way (`…/collections/<id>/items`). The map follows the API's own "next" links until the layer holds `max-features` items, and `load-more` loads the next page. **Put `limit=` in the URL** — many APIs send 10 items at a time unless asked. The API's landing page draws nothing (the warning names the search address to use), and a search by POST, a CQL2 body or an API that gives its next page only to a POST request is not supported.
+
+**Serving a catalog from your own machine.** The server must answer HTTP Range requests, which is how the map reads part of a GeoTIFF. `npx http-server --cors` does; Python's built-in `http.server` does not, so any image over 1 MiB fails to open while the catalog JSON still loads — since 0.16.0 the error names this cause and the fix. The full guide is `docs/stac.md` in the package.
+
+## Rasters Behind a Login or Offline <sup>new in 0.16.3</sup>
+
+**Logins.** `OmMap.configureData({ headers, credentials, fetch })` goes with `COGLayer` range requests (headers and credentials since 0.16.1) and with every request a `ZarrLayer` makes for its store, as it already did with data files. So signing, a proxy or a token refresh written once covers imagery too:
+
+```js
+OmMap.configureData({
+  headers: (url) => (url.startsWith("https://tiles.example.com/") ? { Authorization: `Bearer ${token}` } : undefined),
+  fetch: (url, init) => fetch(url, init), // called for raster requests too; pass init through (it carries the Range header)
+});
+```
+
+A plain `headers` object is sent to rasters on the page's own origin only; to send a header to another host, give `headers` as a function of the URL. A raster request that carries a login does not follow a redirect, so a login never reaches another host.
+
+**Closed networks.** `OmMap.configureCrs({ online: false })` now also stops a `COGLayer` or `ZarrLayer` asking epsg.io what its file's coordinate system is. A raster in a bundled system (every UTM zone, British National Grid, SVY21 and the other national grids) or one registered with `OmMap.registerCrs` opens with no request — a registered definition is now used for rasters too — and any other is an error that names the fix. The guide "Restricted and offline networks" (`docs/offline.md` in the package) lists every request the library makes on its own — telemetry, CRS lookups, the Vega and web-ifc downloads — and the switch for each.
+
+**Memory and request budgets.** Each raster layer keeps the tiles that left the view so panning back is instant. On a map with many overlapping rasters, cap that per layer:
+
+<CodeGroup>
+```html HTML
+<om-layer id="scene" type="COGLayer" src="./scene.tif"
+          max-cache-size="4" max-requests="8" identify="off"></om-layer>
+```
+
+```tsx React
+<OmLayer id="scene" type="COGLayer" geotiff="./scene.tif"
+         maxCacheSize={4} maxRequests={8} identify="off" />
+```
+</CodeGroup>
+
+`max-cache-size` is a tile count, `max-cache-bytes` the same limit in bytes (`maxCacheByteSize` in React), and `max-requests` how many tile requests run at once (default 6). `identify="off"` also drops the copy kept for pixel inspection. Measured on 20 overlapping images: 236 MB by default, 82 MB with `max-cache-size="4"` and `identify="off"`.
 
 ## BIM / IFC Models
 
 `type="BIMLayer"` loads an `.ifc` file entirely in the browser — no pre-conversion, no server. The web-ifc WASM parser is fetched from a CDN on first use (integrity-pinned, never bundled), and the model renders as 3D Tiles with a companion edge-outline layer.
 
-```html
+<CodeGroup>
+```html HTML
 <om-layer id="clinic" type="BIMLayer" src="./Clinic_Architectural.ifc"
-          pick-features pickable
-          site-origin="[-71.059776, 42.358429]" site-heading="32"></om-layer>
+          pick-features pickable></om-layer>
 ```
+
+```tsx React
+<OmLayer id="clinic" type="BIMLayer" src="./Clinic_Architectural.ifc"
+         pickFeatures pickable />
+```
+</CodeGroup>
 
 For interactive loading, `<om-widget type="ifc-loader">` is a drop zone that parses the file and builds the layer pair for you; add `federate` and one drop zone accepts several discipline models into a co-registered scene (the first model fixes the shared origin), each with its own visibility toggle and remove button.
 
@@ -264,7 +506,7 @@ For interactive loading, `<om-widget type="ifc-loader">` is a drop zone that par
 
 **Widgets**: `ifc-browser` groups the model by any property field with per-value isolate/hide/ghost buttons; `feature-inspector` shows the picked element's properties; `ifc-clash` flags interpenetrating element pairs across two co-registered models and flies to each clash.
 
-**Placement**: `site-origin="[lng, lat]"`, `site-heading` (degrees clockwise from north), and `site-scale` position the model — they override what the file declares. A model with real georeferencing (`IfcMapConversion`) places itself, but do not trust a declared position without looking: most IFC2x3 exports carry an authoring-tool default location that is indistinguishable from a survey.
+**Placement**: a `BIMLayer` reads the file's own georeference and places the model itself. A model with real georeferencing (`IfcMapConversion`) is right, but do not trust a declared position without looking: most IFC2x3 exports carry an authoring-tool default location that is indistinguishable from a survey, and the map raises a warning when a model resolves anything short of a real `IfcMapConversion`. To correct it, `site-origin="[lng, lat]"`, `site-heading` (degrees clockwise from north) and `site-scale` override the placement on a `Tile3DLayer` and through the `ifc-loader` widget; on a `BIMLayer` an authored `site-origin` is not wired up yet.
 
 **Terrain is yours to author.** The library never writes scene attributes as a side effect: a model that resolves real-world elevation loading on a map with no `terrain` attribute raises a validation **error** (any value satisfies it, including an explicit `terrain="off"`), and a georeferenced model landing on a map with no basemap and no terrain raises a "no spatial context" warning — instead of the map switching either on for you.
 
@@ -297,6 +539,10 @@ For interactive loading, `<om-widget type="ifc-loader">` is a drop zone that par
 - **`npx onlymapjs dem-tiles survey.tif --out tiles`** turns a GeoTIFF DEM into terrain tiles and prints the `<om-terrain>` line to paste. It needs the `geotiff` package installed.
 
 Terrain presets credit their data on the map, in `attributions()` and on cartograph sheets. Since 0.13.2, `mapterhorn` no longer drapes satellite imagery, because its imagery source now needs a key.
+
+Since 0.15.0, terrain keeps its true height at every zoom. Below zoom 12 relief used to be drawn too flat — it is now about 1.4× taller than before at 46° latitude and 2× at 60° — so if you raised `terrain-exaggeration` to make up for it, lower it again.
+
+Terrain, `camera-target` and `<om-terrain>` are `<om-map>` markup; the React `<OmMap>` has no props for them.
 
 ## Cutting, Exporting, and Picking a 3D Scene
 
@@ -332,6 +578,8 @@ Every triangle of every loaded, *visible* 3D Tiles or BIM layer inside the ring 
 The resolved coordinate then carries a real elevation, available as `{{z}}` in an `<om-overlay>` or `show-tooltip` template and as `ctx.selection.coordinate` in a widget script. `terrain` sets this on itself. `{{z}}` is **absent, not `0`**, when no layer ran the depth pass for that pick, so a missing elevation never reads as sea level.
 
 **Snapping.** `<om-map snap="vertex edge midpoint" snap-tolerance="12">` refines a click or hover to the nearest vertex, edge, or edge midpoint of whichever feature is already under the cursor — including a `BIMLayer`'s real wall corners, converted from the model's local mesh coordinates automatically. Vertex beats midpoint beats edge when more than one is in range, and holding Space places a point without snapping. `snap="off"` opts a layer out. Snapping is horizontal: a snapped vertex takes the matched feature's position, and drawn geometry still drapes onto terrain normally.
+
+Since 0.16.7, while a draw or measure tool is active the pointer also snaps to that tool's own work — the shapes already drawn in the sketch, and the vertices already placed in the shape being drawn — so a new polygon can share a border with its neighbour and a line can end on its own first point, with no extra layer. Holding Space now works while drawing too. `map.snapAt([x, y])` returns where a screen point would snap (`{ position, agent, layerId }`, or `null`) without moving the snap marker or firing an event, for a drag or pointer handler of your own. In React, `<OmMap snap="vertex edge midpoint" snapTolerance={12}>` snaps the points your own tool reads from `onMapPoint`, and `onSnap` says what the pointer snapped to; from code, `controller.setSnap()`, `getSnap()`, `snapAt()` and `setSnapSuspended()` (the controller binds no keys, so call it from your own Space handler).
 
 ## Measuring, Including Cut/Fill Volume
 
@@ -370,7 +618,7 @@ Everything is dispatched on the `om-measure` DOM event, so you can render your o
 
 ## Interactions and State
 
-Every built-in action uses one payload contract, across every trigger: behaviors, widget `data-emit` buttons, `ctx.emit`, and story steps. The actions include `show-overlay`, `hide-overlay`, `show-tooltip`, `hide-tooltip`, `toggle-layer`, `set-layer-attribute` <sup>0.11.0</sup> (write any layer attribute at runtime — the switch behind a widget button), `expand-cluster` <sup>0.11.0</sup>, `highlight-feature`, `zoom-to-feature`, `filter-layer`, `fly-to`, `set-basemap`, `set-lighting`, `set-terrain`, `set-clip-box`, `export-region-3d`, the `measure-*` family (`measure-mode`, `measure-units`, `measure-clear`, `measure-config`, `measure-flat-target-plane`), `undo`, and `redo`. Add your own with `OmMap.registerAction`.
+Every built-in action uses one payload contract, across every trigger: behaviors, widget `data-emit` buttons, `ctx.emit`, and story steps. The actions include `show-overlay`, `hide-overlay`, `show-tooltip`, `hide-tooltip`, `toggle-layer`, `set-layer-attribute` <sup>0.11.0</sup> (write any layer attribute at runtime — the switch behind a widget button), `expand-cluster` <sup>0.11.0</sup>, `highlight-feature`, `zoom-to-feature`, `filter-layer`, `fly-to`, `set-basemap`, `set-lighting`, `set-terrain`, `set-clip-box`, `export-region-3d`, the `measure-*` family (`measure-mode`, `measure-units`, `measure-clear`, `measure-config`, `measure-flat-target-plane`), `reload-layer` <sup>0.14.0</sup>, `save-session` <sup>0.16.0</sup>, `show-stac-asset` and `load-more` <sup>0.16.1</sup>, `add-annotation` <sup>0.16.2</sup>, `set-time` <sup>0.16.8</sup>, `undo`, and `redo`. Add your own with `OmMap.registerAction`.
 
 A card that carries an image or a link — `<img src="{{photo}}">` — goes inside a `<template>` child of the `<om-overlay>` <sup>0.11.1</sup>: a template is inert when the page loads, so the browser never requests the literal `{{photo}}`; tokens stay blank until a pick fills them, and tooltips behave the same way.
 
@@ -385,6 +633,8 @@ GPU filtering is declarative (`filter-field="magnitude" filter-range="[4,10]"`).
            format="date" date-style="datetime" time-zone="UTC"></om-widget>
 ```
 
+In React the filter is state passed to the layer — `<OmLayer … filterField="time" filterRange={range} />` — and the slider is your own JSX; the `filter` widget is an HTML widget.
+
 `format` is `number` (the default) or `date`; `date-style` and `time-zone` use the same contract as `formatDate()`. The manifest is the state, so all of this is undoable. Scene state (basemap, lighting, terrain) is attributes on `<om-map>`, so a story step can change it, and a scrub restores it exactly.
 
 A layer can filter on several fields at once. `filter-fields` takes up to 4 numeric `{field, range}` dimensions as a JSON array, and `filter-category-fields` takes up to 4 categorical `{field, categories}` keep-lists — a row must pass every active dimension of both kinds. Place one `filter` widget per field: the widget renders a range slider for a numeric field and a checkbox list (with per-value counts) for a categorical one, and each widget moves only its own dimension. `ctx.stats` and the built-in statistics respect whichever filters are active.
@@ -398,11 +648,341 @@ For temporal playback, the `time-slider` widget animates a filter over a time fi
 
 Play sweeps the layer's filter from the field's minimum to its maximum over `duration` of wall time — cumulative by default, or a sliding interval with `window="86400000"` (in field units, here one day of milliseconds). It drives the ordinary `filter-layer` action, so `ctx.stats`, the statistics readouts, and undo stay coherent with what the map renders, and any external filter edit (a story step, another widget, a script) moves the thumb rather than fighting it. `format`/`date-style`/`time-zone` label the current value with the same contract as the `filter` widget.
 
+## One Clock for Several Layers <sup>new in 0.16.8</sup>
+
+A map has one current time. Every layer that says how it takes a time shows that time — rows with timestamps, a series of dated COG scenes, a Zarr cube's time dimension and `{time}` tiles move together, from one slider or one line of code:
+
+<CodeGroup>
+```html HTML
+<om-map center="[10.3, 49.7]" zoom="9" time="2024-06-01">
+  <!-- A dated series of COG files: the clock picks the scene. -->
+  <om-layer id="ndvi" type="COGLayer" src="./scenes/ndvi_{time}.tif"
+            times="2024-04-01, 2024-05-01, 2024-06-01, 2024-07-01"></om-layer>
+  <!-- Rows with a timestamp: only those at or before the clock draw. -->
+  <om-layer id="fires" type="ScatterplotLayer" data="./fires.json" time-field="detected"
+            get-position="[$lng, $lat]" color="#dc2626" radius-min-pixels="5"></om-layer>
+  <!-- One control for both. -->
+  <om-widget type="time-slider" position="bottom-left"></om-widget>
+</om-map>
+```
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer, OmWidget, OmTimeSlider } from "@nika-js/onlymap/react";
+
+function Fires() {
+  const [time, setTime] = useState<string | null>("2024-06-01");
+  return (
+    <OmMap center={[10.3, 49.7]} zoom={9} style={{ height: "100vh" }}
+           time={time} onTimeChange={(next) => setTime(next)}>
+      <OmLayer id="ndvi" type="COGLayer" src="./scenes/ndvi_{time}.tif"
+               times="2024-04-01, 2024-05-01, 2024-06-01, 2024-07-01" />
+      <OmLayer id="fires" type="ScatterplotLayer" data="./fires.json" timeField="detected"
+               getPosition="[$lng, $lat]" color="#dc2626" getFillColor={[220, 38, 38]} radiusMinPixels={5} />
+      <OmWidget position="bottom-start">
+        <OmTimeSlider />
+      </OmWidget>
+    </OmMap>
+  );
+}
+```
+</CodeGroup>
+
+| Layer | How it takes a time |
+|---|---|
+| Rows with a timestamp (any vector layer) | `time-field="detected"`; optional `time-window="P7D"` (only the last seven days) and `time-unit="s"` or `"year"` for numbers that are not epoch milliseconds |
+| COG series, files named by date | `src="…/ndvi_{time}.tif"` with `times="2024-01-01/2024-12-01/P1M"` |
+| COG series, any file names | `scenes='[{"time":"2024-04-01","src":"a.tif"}, …]'` (`scenes={[…]}` in React) |
+| Zarr cube | `times` — one instant per index — and optionally `time-dimension` |
+| `{time}` tiles | `data="…&TIME={time}…"`, optionally `times` |
+
+`times` is a comma list or `start/end/period`, the form a WMS publishes. A stepped layer shows its latest instant at or before the clock, and nothing before its first; when a COG series steps, the scene on screen stays until the next one has loaded. A layer's own `time` outranks the map's clock, so it pins that one layer while the others play.
+
+The `time-slider` widget with no `layer` drives the map's clock; `layers="ndvi fires"` moves only those layers, `step="P1D"` walks in regular steps, and `duration`, `loop` and the date `format` attributes work as before. Its stops are the stepped layers' own instants, so every stop is a real scene. From script: `map.time = "2024-06-01"`, `map.setTime(t)`, the `set-time` action, `map.getTimeline()` and the `om-time-change` event. On `<om-map>` the clock is the `time` attribute, so undo, stories and a saved document follow it. In React, `<OmMap time>` is applied when its value changes — keep it in state from `onTimeChange`, as above, or leave it out and let `<OmTimeSlider>` own the clock; `controller.setTime`, `getTime` and `getTimeline` are the imperative forms. The full reference is `docs/time.md` in the package.
+
+## Comparing Layers and Maps
+
+**Swipe between two layers** <sup>new in 0.16.8</sup>. Tag one layer `swipe="left"` and another `swipe="right"`, and one map draws each on its own side of a divider the reader drags — two dates of one satellite image, before and after:
+
+<CodeGroup>
+```html HTML
+<om-map center="[-112.15, 36.18]" zoom="11" swipe-position="0.5">
+  <om-layer id="y2020" type="COGLayer" src="./scene-2020.tif" swipe="left"></om-layer>
+  <om-layer id="y2024" type="COGLayer" src="./scene-2024.tif" swipe="right"></om-layer>
+</om-map>
+```
+
+```tsx React
+function BeforeAfter() {
+  const [position, setPosition] = useState(0.5);
+  return (
+    <OmMap center={[-112.15, 36.18]} zoom={11} style={{ height: "100vh" }}
+           swipePosition={position} onSwipe={(next) => setPosition(next)}>
+      <OmLayer id="y2020" type="COGLayer" geotiff="./scene-2020.tif" swipe="left" />
+      <OmLayer id="y2024" type="COGLayer" geotiff="./scene-2024.tif" swipe="right" />
+    </OmMap>
+  );
+}
+```
+</CodeGroup>
+
+A layer with no `swipe`, and the basemap, show on both sides. The divider appears by itself once a layer is tagged; the reader drags it with a mouse or a finger, or moves it with the arrow keys once it has focus, and it never pans the map. A move costs one redraw — nothing is rebuilt or reloaded. The cut is a straight vertical line on screen at any pitch or bearing, with or without a basemap, and a layer cannot be clicked where it is not drawn. `swipe-position` (a fraction of the map's width, default 0.5), `map.setSwipePosition()`, `map.getSwipePosition()` and the `om-swipe-changed` event set and read it. Heatmap, hexagon and grid aggregation layers, and layers draped on terrain, are not split; validation says so.
+
+**Two maps that move together** <sup>new in 0.16.6</sup>. `sync-camera` on one `<om-map>` links it to another for a side-by-side comparison:
+
+<CodeGroup>
+```html HTML
+<om-map id="before" center="[103.82, 1.35]" zoom="12" basemap="positron">…</om-map>
+<om-map sync-camera="before" basemap="positron">…</om-map>
+```
+
+```tsx React
+function Compare() {
+  const [before, setBefore] = useState<MapController | null>(null);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", height: "100vh" }}>
+      <OmMap ref={setBefore} center={[103.82, 1.35]} zoom={12} basemap="positron">…</OmMap>
+      <OmMap syncCamera={before} basemap="positron">…</OmMap>
+    </div>
+  );
+}
+```
+</CodeGroup>
+
+Moving either map moves the other to the same centre, zoom, bearing and pitch, on every frame of the gesture. The map carrying the attribute opens on the other's camera, so only one needs `center` and `zoom`. The maps can be different sizes, with or without basemaps, and each keeps its own camera limits. Chain the attribute for three or more maps. In React, hold the first map's controller in state through a callback ref (a `useRef` object is still empty on the first render); `syncCameras(a, b, c)` links three or more and returns a function that removes the link.
+
+## Camera Limits
+
+`min-zoom` <sup>0.8.3</sup> floors how far out the reader can zoom and `max-pitch` <sup>0.8.1</sup> caps how far they can tilt. `max-bounds` <sup>new in 0.16.6</sup> is a box the centre of the view cannot leave, and `double-click-zoom="false"` <sup>0.16.0</sup> stops double-click zooming so your page can use the gesture:
+
+<CodeGroup>
+```html HTML
+<om-map center="[103.85, 1.29]" zoom="12" min-zoom="10" max-pitch="45"
+        max-bounds="103.6,1.2,104.1,1.5" double-click-zoom="false">
+```
+
+```tsx React
+<OmMap center={[103.85, 1.29]} zoom={12} minZoom={10} maxPitch={45}
+       maxBounds={[103.6, 1.2, 104.1, 1.5]} doubleClickZoom={false}>
+```
+</CodeGroup>
+
+`max-bounds` is `west,south,east,north` in degrees. A drag, wheel, pinch, keyboard pan or double-click stops at the edge, and `flyTo`, `setView` and fit actions aimed outside land on the nearest point inside. It limits the centre, not what is visible — the reader still sees up to half a viewport past each edge — so it does not change the zoom range and behaves the same on a map of any size. All of these apply live, work with and without a basemap (`max-bounds` on projected maps too), and combine. The React props <sup>0.16.5–0.16.6</sup> apply live as well; without JSX they are `controller.setMinZoom()`, `setMaxPitch()`, `setMaxBounds()` and `setDoubleClickZoom()`, and `controller.ready` / `isReady()` report readiness.
+
+## Drawing, Editing, and Saving <sup>new in 0.14.0</sup>
+
+### Drawing
+
+A draw widget writes sketches into a draw store that an ordinary layer shows. With `snap` on the map, new vertices land on existing corners, edges and midpoints, including those of shapes already drawn <sup>0.16.7</sup>.
+
+<CodeGroup>
+```html HTML
+<om-map snap="vertex edge midpoint" double-click-zoom="false">
+  <om-layer id="sketch" type="GeoJsonLayer" data="draw:sketch"
+            get-fill-color="[80, 140, 255, 90]" get-line-color="[40, 90, 220]"
+            point-radius-min-pixels="6" line-width-min-pixels="3"
+            stroked filled pickable></om-layer>
+  <om-widget type="draw" target="sketch" position="top-left"
+             modes="point line polygon"></om-widget>
+</om-map>
+```
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer, OmDraw, OmDrawToolbar, type DrawFeature } from "@nika-js/onlymap/react";
+
+function Sketch() {
+  const [features, setFeatures] = useState<readonly DrawFeature[]>([]);
+  return (
+    <OmMap snap="vertex edge midpoint" doubleClickZoom={false} style={{ height: "100vh" }}>
+      <OmLayer id="sketch" type="GeoJsonLayer" data="draw:sketch"
+               getFillColor="[80, 140, 255, 90]" getLineColor="[40, 90, 220]"
+               pointRadiusMinPixels={6} lineWidthMinPixels={3}
+               stroked filled pickable />
+      <OmDraw features={features} onChange={setFeatures} show={false} />
+      <OmDrawToolbar position="top-start" />
+    </OmMap>
+  );
+}
+```
+</CodeGroup>
+
+Lines and polygons finish on a double-click, a double-tap, Enter or the Finish button; Escape discards the shape being drawn. Each shape is one undo step. In HTML, the widget's `edit` mode reshapes the features of `editable` layers ([below](#editing-loaded-features)); React's toolbar has an Edit mode for the sketch itself, where a click selects a shape, its handles move a vertex or the whole shape, and Delete removes it.
+
+**In React** <sup>new in 0.16.8</sup>, `<OmDraw>` holds the sketch, one per map, and `onChange` hands you the shapes as GeoJSON Features whenever the reader draws, edits, deletes or undoes; pass a different `features` array to load a saved sketch. Leave out `show={false}` and `<OmDraw>` draws the shapes itself (`fillColor`, `lineColor`). `<OmDrawToolbar>` takes `modes`, `position`, `exportFormats`, `exportName`, `history` and `labels`; `useOmDraw()` returns the same state and controls for a toolbar of your own, and `controller.draw` is the form without React. While a tool is active, `<OmLayer onClick>` does not fire. Reader-placed text pins, edits to an `editable` layer's loaded features and inserting a vertex on an edge stay with the HTML draw widget.
+
+Two maps on a page that both use `draw:sketch` hold two separate sketches <sup>0.14.0</sup>, and drawn features get ids that stay unique (`draw-` plus 16 hex digits), so saved sketches can be combined. The draw widget's old `autosave="key"` was removed in 0.16.0 — use `<om-state storage="browser">` ([Sessions](#sessions)).
+
+### Editing loaded features
+
+Add `editable` to a layer loaded whole as features — GeoJSON, shapefile, KML, GPX, FlatGeobuf, GeoParquet — and `edit` to the draw widget's `modes`. A reader can click a feature to select it, drag a corner to reshape it, drag the shape to move it, and press Delete to remove it; after that the Polygon, Line and Point tools draw new features straight into the same layer.
+
+```html
+<om-layer id="parcels" type="GeoJsonLayer" data="https://bucket.example/parcels.geojson"
+          editable id-field="parcel_id"
+          get-fill-color="[30, 90, 220, 120]" stroked filled></om-layer>
+<om-widget type="draw" modes="edit polygon" position="top-left"></om-widget>
+<om-widget type="undo-redo" position="top-right"></om-widget>
+```
+
+Editing a layer's loaded features has no React form yet; React's `<OmDraw>` edits its own sketch.
+
+- Every change is one undo step, heights are kept, and it works with or without a basemap and on touch screens. The loaded file is never changed: edits are a list kept beside the rows, readable as `map.state.get("edits")`.
+- **`id-field`** <sup>0.16.0</sup> names the property that identifies each feature, so a saved or reloaded edit finds its feature by id; without it the features' own ids are used, else a fingerprint. If the file changed the same feature since, the file wins and the edit is reported.
+- With `snap` on the map, edit drags snap too <sup>0.16.0</sup>; hold Space to drag freely. Editing layers with hundreds of thousands of corners is about ten times faster since 0.16.0.
+- Validation refuses `editable` on tiles, live streams, `refresh` polling, view-filled requests and `draw:` stores.
+
+### Saving and reloading
+
+The widget's Save button offers **Save a copy** (a GeoJSON download) and **Overwrite the original**, which calls a handler you register once. The library never writes to your storage itself:
+
+```js
+OmMap.configureSave(async (req) => {
+  // req.kind === "layer": an edited layer (layerId, sourceUrl, sourceFormat, etag, features, toBlob)
+  // req.kind === "session": the session file (target, etag, session, toBlob) — see Sessions
+  const url = req.kind === "layer" ? `/api/layers/${req.layerId}` : req.target;
+  const res = await fetch(url, {
+    method: "PUT",
+    body: req.toBlob(),
+    headers: req.etag ? { "If-Match": req.etag } : {},
+  });
+  if (!res.ok) throw new Error(`upload failed: ${res.status}`); // throwing keeps the edits
+  return { etag: res.headers.get("etag") };
+});
+```
+
+Once a save succeeds, undo stops there. Leaving the page with unsaved edits warns first. `await map.saveEdits({ layer?, mode? })` does the same from script. `map.reloadLayer(id)` (or the `reload-layer` action) fetches a layer's file again, past the browser cache, and shows the new rows with the camera, filters and styling unchanged; since 0.16.0 it re-applies unsaved edits instead of asking, and `{ discardEdits: true }` drops them. Since 0.16.0 a handler receives two kinds of request, so check `req.kind` first.
+
+### Exporting as KML or Shapefile <sup>new in 0.16.6</sup>
+
+GeoJSON export is built in. KML and Shapefile are optional drivers, so a page that never exports them never downloads their code. Register them once:
+
+```js
+import { OmMap } from "@nika-js/onlymap";
+import { kmlFormat, shapefileFormat } from "@nika-js/onlymap/export-formats"; // CDN: dist/export-formats.js
+OmMap.registerExportFormat(kmlFormat);
+OmMap.registerExportFormat(shapefileFormat);
+```
+
+Then `<om-widget type="draw" export-formats="kml shapefile">` adds a button for each, the `draw-save` action takes `as: "kml"`, and `OmMap.exportFeatures(features, "shapefile", { name: "plots" })` downloads any GeoJSON features your code holds — the route in React, along with `<OmDrawToolbar exportFormats={["geojson", "kml", "shapefile"]}>`. `OmMap.encodeFeatures(...)` returns the file without downloading it. A Shapefile download is a ZIP with one layer per kind of geometry; the format's own limits apply (no heights, attribute names cut to 10 characters, text cut at 254 bytes). KML carries shapes, heights and properties, without styling. `OmMap.registerExportFormat({ name, extension, mime, encode })` adds any other format. Since 0.16.9 a failing export is reported in the map's errors and the console.
+
+### Sessions
+
+`<om-state>` keeps a reader's session — drawings, edits to `editable` layers, text pins, the camera, layer toggles and filters, and where each story was — in a file beside the page, and restores it on open. The HTML stays as authored.
+
+```html
+<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.10/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
+<om-map …>
+  <om-layer id="parcels" … editable id-field="parcel_id"></om-layer>
+  <om-widget type="draw" modes="edit polygon"></om-widget>
+  <om-state autosave></om-state>   <!-- site-plan.html → site-plan.state.json -->
+</om-map>
+```
+
+- `autosave` (bare is 1.5 s after the last change, or `autosave="3s"`) writes the file through your `OmMap.configureSave` handler, as a `kind: "session"` request. `src="./sessions/today.json"` moves the file.
+- `storage="browser"` keeps the session in this browser instead — no server and no handler — and saves on its own.
+- The `save-session` action asks the reader to save next to the map or save a copy.
+- A session saved before the data file changed still applies: edits find their features by `id-field`, feature id or fingerprint, and where the file changed the same thing, the file wins and a warning lists what was not restored.
+- With `<om-state>` on the map, the draw widget's Save saves the session and an Export button writes the sketch as GeoJSON.
+- From script: `map.state.get()`, `map.state.set(session)`, `await map.state.load()`, `await map.state.save()`, and `map.state.register(part)` so your own widget's state joins the session. `map.state.get("draw")` and `map.state.set("draw", saved)` <sup>0.14.0</sup> save and restore sketches in your own storage.
+
+In React, `controller.state` is the same object — `get()`, `set()`, `load()` and `save()` — holding the camera, the sketch and any parts you `register`. The `<om-state>` element is HTML-only, since your React state already owns layer visibility and filters.
+
+## Text Pins <sup>new in 0.16.2</sup>
+
+`<om-pin>` is a short label with a dot on its point. Unlike an `<om-overlay>`, it is part of the picture: it appears in `snapshot()`, the SVG export (as real text with its box), printed and exported cartograph sheets, and recorded video.
+
+<CodeGroup>
+```html HTML
+<om-map basemap="none" center="[103.851, 1.290]" zoom="16">
+  <om-pin id="gate" position="[103.8504, 1.2897]" text="Main gate"></om-pin>
+  <om-pin id="crane" position="[103.8521, 1.2903, 40]" text="Tower crane&#10;40 m"
+          size="9pt" color="#fff" background="#b42318" align="center-left"></om-pin>
+</om-map>
+```
+
+```tsx React
+import { useEffect, useMemo, useState } from "react";
+import { OmMap, type MapController } from "@nika-js/onlymap/react";
+
+function SitePlan() {
+  const [map, setMap] = useState<MapController | null>(null);
+  const pins = useMemo(() => [
+    { position: [103.8504, 1.2897], text: "Main gate" },
+    { position: [103.8521, 1.2903, 40], text: "Tower crane\n40 m",
+      size: "9pt", color: "#fff", background: "#b42318", align: "center-left" },
+  ], []);
+  useEffect(() => { map?.setAnnotations(pins); }, [map, pins]);
+  return <OmMap ref={setMap} center={[103.851, 1.290]} zoom={16} style={{ height: "100vh" }} />;
+}
+```
+</CodeGroup>
+
+- **Style**: `size` (pixels, `pt` or `mm`, so it prints at a fixed size), `color`, `background` (or `none`), `border-color`, `font-family`, `font-weight`, `align`, `offset`, `marker` and `max-width`. A newline in `text` (`&#10;`) starts a new line, and long lines wrap. `visible-zoom-range` hides a pin when zoomed out.
+- On terrain a pin stands on the ground, upright and always on top; `position="[lng, lat, 40]"` lifts it 40 m. Pins work on projected (`crs=`) maps, but not on a globe. A pin in a web font waits for the font, and `whenSettled()` and `snapshot()` wait for it (for up to 10 seconds), so recordings never show a stand-in font.
+- **Readers annotate** with the draw widget's Text mode, `modes="text"` (or `"edit text"`): click the map, type, press Enter, and a pin lands there. Readers drag a pin to move it, double-click it or press Enter to change its text, and press Delete to remove it; "Add here" places one at the centre of the map. Each change is one undo step. Readers can change only pins marked `editable`; the pins they add are, and by default hide when zoomed out three levels past where they were placed. Screen readers can read every pin.
+- `ctx.emit("add-annotation", { position: [lng, lat], text: "Check drainage" })` adds an editable pin from your own code. With `<om-state>`, a reader's pins come back with the session.
+- **In React** `controller.setAnnotations(list)` draws the same pins from plain objects (an `<om-pin>`'s attributes in camelCase); they are for display only — the Text tool is the HTML draw widget's.
+- Pins are notes, not data: for labels from data use a `TextLayer`. Pins never count toward the free plan's layer limit. `OmMap.snapshotAnnotations(html)` lists a page's pins with their text, line breaks, style and any problems, for tests.
+
+## Your Own Edit Tools <sup>new in 0.16.0</sup>
+
+The draw widget draws and reshapes. For anything else a reader should drag — a height, a rotation, a radius, a marker along a line — put a handle on the map and say what a drag does:
+
+<CodeGroup>
+```html HTML
+<om-map id="map" center="[13.4, 52.47]" zoom="17" pitch="50" double-click-zoom="false">
+  <om-layer id="buildings" type="GeoJsonLayer" data="./footprints.geojson" editable pickable
+            extruded filled get-elevation="$height" get-fill-color="[236, 196, 120]"></om-layer>
+</om-map>
+<script type="module">
+  const map = document.getElementById("map");
+  await map.ready;
+  const centre = (f) => { const r = f.geometry.coordinates[0].slice(0, -1); return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]; };
+  map.addEventListener("om-map-point", (e) => {
+    if (e.detail.kind !== "click" || !e.detail.coordinate) return;
+    const pick = map.pickAt(map.project(e.detail.coordinate), { layers: ["buildings"] });
+    map.handles.clear("tool");
+    if (!pick) return;
+    map.handles.add({
+      group: "tool", target: pick, axis: "up", step: 3,
+      at: ({ feature }) => [...centre(feature), feature.properties.height],
+      look: { color: "#ffb020", label: ({ feature }) => `${feature.properties.height} m` },
+      drag: ({ start, value }) => ({ ...start, properties: { ...start.properties, height: Math.max(3, start.properties.height + value) } }),
+    });
+  });
+</script>
+```
+
+```tsx React
+const [centre, setCentre] = useState<[number, number]>([103.82, 1.35]);
+const site = useMemo(() => [{ at: centre }], [centre]);
+
+<OmMap center={[103.82, 1.35]} zoom={14} style={{ height: "100vh" }}>
+  <OmLayer id="site" type="ScatterplotLayer" data={site} getPosition="$at" getRadius="400" />
+  <OmHandle
+    at={centre}
+    name="Move the site"
+    onDrag={(e) => setCentre([e.position[0], e.position[1]])}
+    onCancel={(e) => setCentre([e.startPosition[0], e.startPosition[1]])}
+  />
+</OmMap>
+```
+</CodeGroup>
+
+- `at` is `[lng, lat]`, `[lng, lat, height]`, or a function re-run after every drag frame, so a handle follows its data. `axis` is `"ground"` (the default, which follows the map's `snap`), `"up"`, or a direction `[east, north, up]`; `step` is in metres.
+- On `<om-map>`, `target` is a feature of an `editable` layer, and whatever `drag` returns is previewed live in the layer's own styling, becomes one undo step on release, and is put back by Escape. Compute from `e.start`, not `e.feature`, so the result does not depend on how many frames the drag took.
+- Handles are real buttons: Tab reaches them and the arrow keys move them one `step`, and they work by touch.
+- **In React** <sup>new in 0.16.4</sup>, `<OmHandle>` works like an input: `at` says where it sits, `onDrag` says where it was dragged, and your own state — usually the same state that feeds an `<OmLayer>` — moves it. Escape calls `onCancel`, where you restore your state from `e.startPosition`. Without JSX, `controller.handles.add({ at, drag })`. `target`, returning a feature from `drag` and the undo history are `<om-map>` features.
+
+The "Build your own edit tools" example builds four tools this way.
+
 ## Routes and Live Tracking
 
 `<om-layer type="Route">` draws a styled A-to-B route — casing, colored line, and origin/destination markers — and `<om-layer type="Tracking">` renders one moving entity that glides between position updates. Both expand into ordinary deck.gl layers, so `pickable`, `opacity`, and the other layer attributes work unchanged.
 
-```html
+<CodeGroup>
+```html HTML
 <!-- You already have the path: resolves instantly, no network -->
 <om-layer id="trip" type="Route" follow="fit-route"
           geometry='{"type":"LineString","coordinates":[[-122.42,37.77],[-122.41,37.79]]}'></om-layer>
@@ -416,6 +996,22 @@ Play sweeps the layer's filter from the field's minimum to its maximum over `dur
           follow="follow" interpolate-ms="1200"
           data="wss://feed.example/rider" source="my-decoder" key="id"></om-layer>
 ```
+
+```tsx React
+{/* You already have the path: resolves instantly, no network */}
+<OmLayer id="trip" type="Route" follow="fit-route"
+         geometry={{ type: "LineString", coordinates: [[-122.42, 37.77], [-122.41, 37.79]] }} />
+
+{/* A routing engine computes the path */}
+<OmLayer id="trip" type="Route" follow="fit-route" provider="osrm"
+         origin={[-122.4194, 37.7749]} destination={[-122.4130, 37.7805]} />
+
+{/* A moving marker over a live feed — `key` is reserved by React, so the upsert field is `streamKey` */}
+<OmLayer id="rider" type="Tracking" getPosition="[$lng,$lat]"
+         follow="follow" interpolateMs={1200}
+         data="wss://feed.example/rider" source="my-decoder" streamKey="id" />
+```
+</CodeGroup>
 
 A `RoutingProvider` is a small adapter you register once — `OmMap.registerRoutingProvider(name, { computeRoute })` — and reference by name in the `provider` attribute. A ~15-line adapter covers OSRM's keyless public demo server (it returns GeoJSON natively), and the same shape works for Mapbox Directions, OpenRouteService, GraphHopper, or a self-hosted engine. Re-routing is attribute writes: change `origin` or `destination` (from a click handler, a story step, an undo) and the layer re-resolves, aborting any in-flight request.
 
@@ -448,6 +1044,8 @@ To wire your own logic, read the DOM events on `<om-map>`:
 - `om-view-changed` fires when the camera settles. `detail` carries the camera and an `origin` of `"user"` or `"programmatic"`. Use `origin` to suppress echoes during state sync. A mouse-wheel zoom on a map with a basemap reports `"user"` <sup>0.12.0</sup>; before, it said `"programmatic"`.
 - `om-map-point` fires on each click or hover. `detail = {coordinate, kind}` — `coordinate` is `[lng, lat]` (or `null` off the map), and `kind` is `"click"` or `"hover"`. It fires on every click and hover, including empty-map clicks a pick discards. This is how you build a tool the `draw` widget does not cover: a distance measurer, a drop-a-pin, a custom rectangle or circle area. Read the coordinate from this event. Do not read deck.gl internals — the map does not expose those. To turn a screen point into a coordinate yourself, call `mapEl.unproject([x, y])` <sup>0.11.5</sup>.
 - `om-layer-error` <sup>0.13.4</sup> fires whenever a layer's tiles or features fail, validating or not. `detail = {layerId, severity, cause, status?, host, message, fix}`; `cause` is `network`, `http`, `service-exception`, `cors-fallback` or `other`. `MapController` has the `onLayerError` twin.
+- `om-state-changed` <sup>0.14.0</sup> fires when a part of the reader's session changes. `detail = {key, origin, layerId?}`: `key` is `draw` (sketches), `edits`, `annotations` (text pins), `view` (the camera), `overrides` (layer toggles, filters and other display changes) or `story`, and `origin` says why — `"user"`, `"history"` (undo or redo), `"restore"` (your own `map.state.set`, or a session file loading) or `"save"`. Since 0.16.0 it also fires for `view`, `overrides` and `story`, so a listener that assumed sketches or edits should check `key`.
+- `om-time-change` <sup>0.16.8</sup> fires when the map's clock moves, with `detail = {time, timeline}` once the layers have been resolved against it. `om-swipe-changed` <sup>0.16.8</sup> fires on every move of the swipe divider, with `detail = {position, origin}`.
 - `om-tileset-load` gives a `Tile3DLayer`'s live deck `Tileset3D`. `detail = {layerId, tileset}`. Use it for a tool such as region export.
 - `om-route-resolved` fires when a `Route` layer's path is ready. `detail = {layerId, route}` with the normalized geometry, distance, duration, legs, and bounds — see Routes and Live Tracking above.
 - `om-measure` carries the measure widget's whole readout. `detail` has the mode and units, `totalMeters`/`areaMeters2`/`perimeterMeters`, and in volume mode `cutMeters3`/`fillMeters3`/`netMeters3`/`totalMeters3` plus `cellSizeM`, `gsdM`, `cutErrorM3`/`fillErrorM3` and `nodataFraction` (the error model the numbers were computed under), the material-adjusted `cutAdjustedMeters3`/`fillAdjustedMeters3` and `cutMassKg`/`fillMassKg`, and `profileSeries`. A `stale` flag marks the brief window after a footprint commits but before its terrain sample resolves, so you never mistake a previous shape's numbers for the current ones.
@@ -467,10 +1065,16 @@ it.
 
 ### A real projection <sup>new in 0.10.0</sup>
 
-```html
+<CodeGroup>
+```html HTML
 <om-map crs="EPSG:5070" basemap="none" reference-scale="1:6500000"
         center="[-96, 38]" zoom="3.2">
 ```
+
+```tsx React
+<OmMap crs="EPSG:5070" center={[-96, 38]} zoom={3.2}>
+```
+</CodeGroup>
 
 `crs` draws the whole map in that projection's plane: parallels curve, an equal-area map
 is genuinely equal-area, and a national-grid sheet is drawn in its own grid rather than
@@ -491,6 +1095,8 @@ than a silent no-op:
 | `pitch` / `bearing` | the projected view is planimetric | rotate the *frame* in the sheet |
 | H3 / S2 / geohash / quadkey layers | deck builds their geometry from a token, inside the layer | convert the cells to polygons |
 
+`reference-scale` (below) has no `<OmMap>` prop, and React's `basemap` is simply left out for a standalone canvas.
+
 **`crs` is live** <sup>new in 0.13.0</sup>. Change it on a mounted map — the attribute, the `set-crs` action (`{ crs: "mercator" }` goes back), `MapController.setCrs`, or React's `crs` prop — and every layer re-projects in place with the camera where it was. A story step can switch the sheet's projection, and undo restores it. A `crs` that cannot resolve is reported and the map stays as it was.
 
 **Most national grids are drawn by the GPU** <sup>new in 0.13.0</sup>. Transverse Mercator (British National Grid, NZTM, SVY21, every UTM zone), Albers (CONUS, Australia), Lambert Conformal Conic (Lambert-93) and Lambert Azimuthal Equal Area (LAEA Europe) are projected per vertex on the graphics card, within a quarter of a pixel of proj4, so a projected map pans as fast as a Web Mercator one. Other projections — the Swiss and Dutch oblique grids, for instance — draw on the CPU as before. `OmMap.configureCrs({ gpuProjection: false })` turns the GPU path off.
@@ -501,13 +1107,23 @@ than a silent no-op:
 
 **Imagery works** on a projected map <sup>new in 0.12.0</sup>. An image `TileLayer` (`…/{z}/{x}/{y}.png`, `.jpg`, `.webp`) is warped tile by tile into the projection and lands within a pixel of where it belongs, so a projected map can have a satellite or OpenStreetMap backdrop:
 
-```html
+<CodeGroup>
+```html HTML
 <om-map crs="EPSG:27700" basemap="none" center="[-2.5, 54.5]" zoom="5">
   <om-layer id="base" type="TileLayer" tile-size="256" max-zoom="14"
             data="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"></om-layer>
   <om-widget type="attribution" text="Sentinel-2 cloudless by EOX IT Services GmbH"></om-widget>
 </om-map>
 ```
+
+```tsx React
+<OmMap crs="EPSG:27700" center={[-2.5, 54.5]} zoom={5} style={{ height: "100vh" }}>
+  <OmLayer id="base" type="TileLayer" tileSize={256} maxZoom={14}
+           data="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg" />
+  <OmWidget position="bottom-end">Sentinel-2 cloudless by EOX IT Services GmbH</OmWidget>
+</OmMap>
+```
+</CodeGroup>
 
 `basemap="satellite"` on a projected map is still an error — the map never swaps a basemap for you — and its fix is that imagery written as this layer. Tiles you name in a layer are yours to credit; the map credits only the basemaps it picks.
 
@@ -528,10 +1144,17 @@ that names its own coordinate system needs nothing: a shapefile's `.prj`, a Flat
 GeoParquet header, or a legacy GeoJSON `crs` member is read and applied. Otherwise declare
 it on the layer, which also overrides the file:
 
-```html
-<om-layer type="ScatterplotLayer" data="./sites.csv" crs="EPSG:27700"
+<CodeGroup>
+```html HTML
+<om-layer id="sites" type="ScatterplotLayer" data="./sites.csv" crs="EPSG:27700"
           get-position="[$easting, $northing]"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="sites" type="ScatterplotLayer" data="./sites.csv" crs="EPSG:27700"
+         getPosition="[$easting, $northing]" />
+```
+</CodeGroup>
 
 The common national grids and every UTM zone are built in. Any other EPSG code is looked up
 once at epsg.io; `OmMap.configureCrs({ online: false })` turns that off. Coordinates too
@@ -541,9 +1164,15 @@ a few metres.
 
 ### A globe <sup>new in 0.12.0 · preview</sup>
 
-```html
+<CodeGroup>
+```html HTML
 <om-map projection="globe" basemap="satellite" center="[-20, 30]" zoom="1.6">
 ```
+
+```tsx React
+<OmMap projection="globe" basemap="satellite" center={[-20, 30]} zoom={1.6}>
+```
+</CodeGroup>
 
 Zoomed out, the Earth is a sphere you can spin; zoom in and it becomes the ordinary flat
 map. Layers, data and `center`/`zoom` are written exactly as for a flat map. It needs a
@@ -560,9 +1189,15 @@ cartograph frame, and cannot be combined with `crs`.
 
 ### Shaded relief <sup>new in 0.9.1</sup>
 
-```html
-<om-layer type="HillshadeLayer" src="terrarium" sun-azimuth="315 45" z-factor="2"></om-layer>
+<CodeGroup>
+```html HTML
+<om-layer id="relief" type="HillshadeLayer" src="terrarium" sun-azimuth="315 45" z-factor="2"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="relief" type="HillshadeLayer" src="terrarium" sunAzimuth="315 45" zFactor={2} />
+```
+</CodeGroup>
 
 Relief is a **layer**, not `terrain=`: it draws shaded terrain on a flat map at any
 angle, sits under your data in document order, is captured by `snapshot()`, and is
@@ -618,11 +1253,19 @@ through untouched and the validator says so.
 
 ### Labels that follow the line they name <sup>new in 0.10.0</sup>
 
-```html
-<om-layer type="TextOnPathLayer" data="./rivers.geojson"
+<CodeGroup>
+```html HTML
+<om-layer id="rivers" type="TextOnPathLayer" data="./rivers.geojson"
           get-text="$name" get-path="d.geometry.coordinates"
           letter-spacing="1.5" font-family="serif"></om-layer>
 ```
+
+```tsx React
+<OmLayer id="rivers" type="TextOnPathLayer" data="./rivers.geojson"
+         getText="$name" getPath="d.geometry.coordinates"
+         letterSpacing={1.5} fontFamily="serif" />
+```
+</CodeGroup>
 
 The oldest label convention there is, and one no web-map library ships: a river's name
 runs along the river. Both accessors are required. **On GeoJSON, `get-path` is
@@ -655,7 +1298,9 @@ raster layers merge into one band, a vector layer between them keeps them apart.
 carrying an `<om-effect>` print finish exports as a single raster band at `effectDpi`
 (default 600), because the finish treats the whole frame — tell the user that before
 they build a sheet around both. In a cartograph, `frame.freeze({ format: "svg" })` does
-the same to a frame in place.
+the same to a frame in place. Since 0.16.2 exported `TextLayer` labels match the screen —
+their background box, line breaks and wrapping, font weight and rotation — and
+[text pins](#text-pins) export as real text with their box.
 
 ## Print Finishes <sup>new in 0.9.0</sup>
 
@@ -712,7 +1357,7 @@ A flat colour — `get-fill-color="[226,206,166,92]"`, a hex literal, `rgb()` �
 
 ## Exports
 
-`map.snapshot()` (also on the React controller) returns a PNG data URL. Pass `{ type: "blob" }` to get a `Blob` instead. It captures the basemap and the WebGL canvas together, at device pixels. It does not capture DOM widgets or overlays. Your export pipeline must render the provider attribution itself. `{ format: "svg" }` returns editable vector instead — see [Editable vector export](#editable-vector-export).
+`map.snapshot()` (also on the React controller) returns a PNG data URL. Pass `{ type: "blob" }` to get a `Blob` instead. It captures the basemap and the WebGL canvas together, at device pixels. It does not capture DOM widgets or overlays — but it does capture [text pins](#text-pins) <sup>0.16.2</sup>, which are drawn on the map. Your export pipeline must render the provider attribution itself. `{ format: "svg" }` returns editable vector instead — see [Editable vector export](#editable-vector-export).
 
 `map.hasDrawableContent()` <sup>0.10.6</sup> answers whether the map drew anything at all — a basemap, rows on any layer, a tile template — which is how a host tells "finished loading" from "finished loading and there is nothing there". `whenSettled()` resolves either way, by design.
 
@@ -736,4 +1381,22 @@ expect(h.map.querySelector("#detail")!.shadowRoot!.textContent).toContain("M 6.1
 
 ## React Projects
 
-In React, do not render `om-*` elements from JSX. Use the first-party adapter: `import { OmMap, OmLayer, OmWidget, OmOverlay, useOmMap } from "@nika-js/onlymap/react"`. Props are camelCase deck.gl props. Accessors are plain functions. Interactions are `onClick` and `onHover` handlers. React keeps the state, and the adapter drives the same rendering core with no DOM conflict.
+In React, do not render `om-*` elements from JSX. Use the first-party adapter: `import { OmMap, OmLayer, OmWidget, OmOverlay, useOmMap } from "@nika-js/onlymap/react"`. Props are camelCase deck.gl props — the names deck.gl itself uses, so a `COGLayer`'s file is `geotiff` and a raster's `min`/`max` are `rescaleMin`/`rescaleMax`. Accessors are plain functions or the same expression strings the HTML uses. Interactions are `onClick` and `onHover` handlers. React keeps the state, and the adapter drives the same rendering core with no DOM conflict.
+
+What the adapter gives you beyond layers and overlays:
+
+| You want | React |
+|---|---|
+| Drawing <sup>0.16.8</sup> | `<OmDraw features onChange />`, `<OmDrawToolbar />`, `useOmDraw()` |
+| Drag handles <sup>0.16.4</sup> | `<OmHandle at onDrag onCancel />`, or `ref.current.handles` |
+| The map's clock <sup>0.16.8</sup> | `<OmMap time onTimeChange>`, `<OmTimeSlider />` |
+| Swipe comparison <sup>0.16.8</sup> | `<OmLayer swipe="left">`, `<OmMap swipePosition onSwipe>` |
+| Two maps in step <sup>0.16.6</sup> | `<OmMap syncCamera={otherController}>`, `syncCameras(a, b, …)` |
+| Camera limits <sup>0.16.5–0.16.6</sup> | `<OmMap minZoom maxPitch maxBounds doubleClickZoom>` |
+| Snapping <sup>0.16.7</sup> | `<OmMap snap snapTolerance onMapPoint onSnap>`, `controller.snapAt()` |
+| A clicked STAC item's image <sup>0.16.10</sup> | `stacImage(selection.object)` from `@nika-js/onlymap` |
+| Text pins <sup>0.16.2</sup> | `controller.setAnnotations(list)` (display only) |
+| Sessions | `controller.state` |
+| KML / Shapefile export <sup>0.16.6</sup> | `OmMap.exportFeatures(features, "kml", { name })` after registering the drivers |
+
+Still HTML-only: stories (`<om-story>` needs the HTML front-end), the built-in widgets other than draw and the time slider (a React page renders its own panels with `<OmWidget>` and `useOmMap()`), reader-placed text pins, edits to an `editable` layer's loaded features, and undo/redo of the manifest (in React your state, and its undo, belong to the app).

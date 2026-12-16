@@ -18,9 +18,9 @@ map runtime.
 ```html
 <!doctype html>
 <link rel="stylesheet"
-  href="https://unpkg.com/@nika-js/onlymap@0.13.7/dist/cartograph.css">
+  href="https://unpkg.com/@nika-js/onlymap@0.16.10/dist/cartograph.css">
 <script type="module"
-  src="https://unpkg.com/@nika-js/onlymap@0.13.7/dist/cartograph.standalone.js"></script>
+  src="https://unpkg.com/@nika-js/onlymap@0.16.10/dist/cartograph.standalone.js"></script>
 
 <om-cartograph size="A4" orientation="landscape" title="Parcel survey" dpi="300">
   <om-text kind="title" x="10" y="8" w="190" h="10">{{title}}</om-text>
@@ -304,6 +304,9 @@ Behaviour fixes a sheet author may have worked around:
   `positron`, `voyager`, `liberty`, `bright`). Exported and frozen sheets went out uncredited.
 - **0.13.2** — Terrain presets credit their data on the sheet.
 - **0.13.3** — A WMS draws in a frame, as a tiled layer in its map.
+- **0.16.2** — Text pins (`<om-pin>`) on a frame's map print and export with the sheet.
+  A `TextLayer` label in an SVG export or a frame frozen to SVG keeps its
+  background box, line breaks, font weight and rotation, as on screen.
 
 For the complete element and attribute reference, see the
 [package cartograph guide](https://github.com/NikaGeospatial/onlymapjs/blob/main/docs/cartograph.md).

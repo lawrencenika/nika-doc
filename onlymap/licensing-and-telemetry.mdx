@@ -15,6 +15,7 @@ Without a license key, a map runs on the free plan:
 - Up to **5 layers** per map, and **25,000 rows per layer** (20 MB per data fetch).
 - A small badge shows on the map: **"OnlyMap by NIKA. Free for non-commercial use."** You must keep the badge visible. This is a condition of the free non-commercial grant.
 - A limit never breaks the map. A layer past the **layer** cap does not render. A layer past the **row** cap renders its first 25,000 rows and shows a dismissible on-map notice that the data is partial, so a capped map is still useful without pretending to be complete. Either way, the validation stream names the exact limit and how to lift it.
+- Readers editing a layer <sup>0.14.0</sup> cannot take it past the row cap: a drawn feature that would is refused, with a diagnostics warning. Text pins (`<om-pin>`) <sup>0.16.2</sup> are not layers and never count toward the limits.
 - **The limits apply only on hosted http(s) pages** (since 0.6.0). In a development context — localhost, a `file://` page, or any non-web scheme such as a desktop app shell — every cap lifts so you can build without friction. The attribution badge stays in all contexts.
 - The exemption is a technical convenience, not a license grant: commercial deployment — hosted **or** shipped inside a packaged app — requires a commercial key regardless of whether the technical limits were active (LICENSE.md §3).
 
@@ -66,6 +67,8 @@ The published bundle includes open-source components (deck.gl, MapLibre GL, Apac
 The library reports **one deployment-scoped usage snapshot per map, per page load**. The snapshot holds the layer types and counts, the widget types, the renderer, the library version, and the page hostname. The library also reports **errors from its own code** — never from your page scripts. Both go to a NIKA-operated first-party endpoint. The full payload schema is in the package's `docs/telemetry.md`.
 
 The library **never** collects page paths or URLs, your data or its contents, coordinates, cookies, or any persistent visitor identifier. A test suite stays silent, because a `headless` map never reports.
+
+For a restricted or offline network, the package's guide `docs/offline.md` <sup>0.16.3</sup> lists every request the library makes on its own — telemetry and error reports, CRS lookups at epsg.io, the Vega and web-ifc downloads — with the switch that stops each. A license key is checked in the browser and makes no request.
 
 ### Opting Out
 

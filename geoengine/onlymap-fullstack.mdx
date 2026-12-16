@@ -26,7 +26,7 @@ Most geo applications need two halves: a front end that makes large data easy to
 - **No tile server in between.** Workers write Cloud-Optimised GeoTIFF or Zarr; OnlyMap's `COGLayer` and `ZarrLayer` read only the parts on screen, by HTTP range request. See <a href="https://onlymap.nikaplanet.com/display-a-geotiff/" target="_blank" rel="noopener noreferrer">a COG</a> and <a href="https://onlymap.nikaplanet.com/slice-a-zarr-cube/" target="_blank" rel="noopener noreferrer">a Zarr cube</a> live.
 - **Progress is just data.** A layer with `refresh="2s"` polls the job's task list, so tiles light up on the map as tasks finish. <a href="https://onlymap.nikaplanet.com/san-francisco-last-mile/" target="_blank" rel="noopener noreferrer">See polling live ↗</a>.
 - **Credentials stay out of markup.** `OmMap.configureData()` adds your token to every data-layer request, polling included, so the task list can sit behind your app's authentication.
-- **Rasters are fetched directly by the browser.** `COGLayer` and `ZarrLayer` do not route through `configureData`. Serve COG results same-origin through your app, where the browser sends the user's session cookie, or from a CORS-enabled store. Authenticated Zarr stores are not supported yet, so use Zarr for results that may be public and COG behind your app for sensitive ones.
+- **Rasters carry the same login.** Since OnlyMap 0.16.3, the headers, credentials and custom `fetch` given to `configureData` go with every `COGLayer` range request and every `ZarrLayer` store request too, so COG and Zarr results can both sit behind your app. A plain `headers` object is sent to rasters on the page's own origin only: serve results same-origin through your app, or give `headers` as a function of the URL to reach a storage host. A raster request that carries a login does not follow a redirect.
 - **Access control carries through.** A user who isn't cleared for a restricted worker is refused at the gateway, and the map says so.
 
 ## Try it
@@ -54,9 +54,9 @@ Pick a scenario and run a batch job. Each square is one task on one pod. Switch 
 The whole map is markup. Your app API proxies two calls to NIKA GeoEngine: create the job, and return its tasks as GeoJSON.
 
 ```html index.html
-<link rel="stylesheet" href="https://unpkg.com/@nika-js/onlymap@0.13.7/dist/onlymapjs.css">
+<link rel="stylesheet" href="https://unpkg.com/@nika-js/onlymap@0.16.10/dist/onlymapjs.css">
 <script type="module">
-  import { OmMap } from "https://unpkg.com/@nika-js/onlymap@0.13.7";
+  import { OmMap } from "https://unpkg.com/@nika-js/onlymap@0.16.10";
   OmMap.configureData({ headers: { Authorization: `Bearer ${sessionToken}` } });
 </script>
 
