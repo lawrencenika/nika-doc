@@ -13,6 +13,7 @@ This is a **Mintlify** documentation site for NIKA (The Spatial Computing Co.) a
 - `CLAUDE.md` — this file
 - `newsletter/` — email and LinkedIn newsletter drafts (gitignored, not part of the Mintlify build)
 - `nika-planet/changelog.mdx` — the product changelog, in Mintlify `<Update>` format
+- `onlymap/changelog.mdx` — OnlyMap JS's changelog, GENERATED from the latest published `@nika-js/onlymap` package's `CHANGELOG.md` by `scripts/sync-releases.mjs` (the daily `sync-releases.yml` job, or `node scripts/sync-releases.mjs @nika-js/onlymap`). Never edit it by hand: fix the entry in the OnlyMap repo's `CHANGELOG.md`, which reaches this page with the next publish.
 - `nika-desktop/memory-core.mdx` — NIKA Memory Core (spatial knowledge base) feature docs
 
 ---

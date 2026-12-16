@@ -201,7 +201,8 @@
 									"onlymap/cartographs",
 									"onlymap/react-native",
 									"onlymap/remotion",
-									"onlymap/licensing-and-telemetry"
+									"onlymap/licensing-and-telemetry",
+									"onlymap/changelog"
 								]
 							},
 							{

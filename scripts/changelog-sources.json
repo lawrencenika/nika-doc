@@ -5,5 +5,13 @@
     "title": "NIKA GeoEngine CLI Releases",
     "description": "Release notes synced from GitHub",
     "includePrereleases": false
+  },
+  {
+    "npm": "@nika-js/onlymap",
+    "outputPath": "onlymap/changelog.mdx",
+    "title": "Changelog",
+    "description": "What changed in each published version of OnlyMap JS (@nika-js/onlymap)",
+    "icon": "clock-rotate-left",
+    "sourceUrl": "https://github.com/NikaGeospatial/onlymap-js/blob/main/"
   }
 ]

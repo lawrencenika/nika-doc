@@ -1,12 +1,21 @@
 #!/usr/bin/env node
 // Generates Mintlify <Update> MDX pages from GitHub Releases.
 //
-// Config: scripts/changelog-sources.json — an array of entries:
-//   { repo, outputPath, title, description, includePrereleases }
+// Config: scripts/changelog-sources.json — an array of entries, one of:
+//   { repo, outputPath, title, description, includePrereleases }   GitHub Releases
+//   { npm, outputPath, title, description, sourceUrl }             a CHANGELOG.md in an npm package
+//
+// An `npm` entry reads CHANGELOG.md from the package's LATEST PUBLISHED version
+// (registry dist-tag `latest`, then that exact version's file on unpkg), so the
+// page lists only versions that are on npm — a release prepared but not yet
+// published never appears. Each "## <version> — <YYYY-MM-DD>" section becomes
+// one <Update>. `sourceUrl` is where relative links in the file point
+// (the package's public repo, e.g. https://github.com/<owner>/<repo>/blob/main/).
 //
 // Usage:
 //   node scripts/sync-releases.mjs              # sync every entry
 //   node scripts/sync-releases.mjs owner/repo   # sync only the matching entry
+//   node scripts/sync-releases.mjs @scope/pkg   # (an npm entry matches on its package name)
 //
 // Env:
 //   GITHUB_TOKEN          Optional; raises API rate limit and allows private repos.
@@ -143,7 +152,100 @@ async function writeAtomic(absPath, content) {
   await rename(tmp, absPath);
 }
 
+
+// --- npm CHANGELOG.md entries ------------------------------------------------
+
+async function fetchNpmChangelog(pkg) {
+  const meta = await fetch(`https://registry.npmjs.org/${pkg}/latest`, { headers: { Accept: "application/json" } });
+  if (!meta.ok) throw new Error(`npm registry ${meta.status} for ${pkg}`);
+  const { version } = await meta.json();
+  const res = await fetch(`https://unpkg.com/${pkg}@${version}/CHANGELOG.md`);
+  if (!res.ok) throw new Error(`unpkg ${res.status} for ${pkg}@${version}/CHANGELOG.md`);
+  return { version, text: await res.text() };
+}
+
+/** "## 0.16.9 — 2026-12-15" → sections; anything above the first version heading is the file's preamble and is dropped. */
+export function parseChangelog(text) {
+  const sections = [];
+  let current = null;
+  for (const line of text.split("\n")) {
+    const m = line.match(/^## +(\S+)(?:\s+[—–-]\s+(.*))?\s*$/);
+    if (m) {
+      current = { version: m[1], date: (m[2] || "").trim(), lines: [] };
+      sections.push(current);
+    } else if (current) current.lines.push(line);
+  }
+  return sections.map((s) => ({ ...s, body: s.lines.join("\n").trim() }));
+}
+
+/**
+ * Markdown → MDX-safe Markdown. Outside code, `<`, `{` and `}` would be read
+ * as JSX, so they become entities; code spans and fences are left alone.
+ * Relative links point at `sourceUrl`.
+ */
+export function toMdx(markdown, sourceUrl) {
+  const out = [];
+  let fenced = false;
+  for (const line of markdown.split("\n")) {
+    if (/^\s*```/.test(line)) {
+      fenced = !fenced;
+      out.push(line);
+      continue;
+    }
+    if (fenced) {
+      out.push(line);
+      continue;
+    }
+    // Odd pieces are code spans (between backticks); escape only the even ones.
+    const pieces = line.split(/(`+[^`]*`+)/);
+    out.push(
+      pieces
+        .map((piece, i) => {
+          if (i % 2 === 1) return piece;
+          let prose = piece.replace(/</g, "&lt;").replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
+          if (sourceUrl) prose = prose.replace(/\]\((?!https?:|#|\/)([^)]+)\)/g, (_, path) => `](${sourceUrl}${path})`);
+          return prose;
+        })
+        .join(""),
+    );
+  }
+  return out.join("\n");
+}
+
+function changelogLabel(date) {
+  const iso = date.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (!iso) return date.replace(/…$/, "").trim();
+  return new Date(`${iso[1]}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+async function syncNpmEntry(entry) {
+  console.log(`[sync] npm ${entry.npm} -> ${entry.outputPath}`);
+  const { version, text } = await fetchNpmChangelog(entry.npm);
+  const sections = parseChangelog(text);
+  const frontmatter = [
+    "---",
+    `title: "${entry.title.replace(/"/g, '\\"')}"`,
+    `description: "${(entry.description || "").replace(/"/g, '\\"')}"`,
+    entry.icon ? `icon: "${entry.icon}"` : null,
+    "rss: true",
+    "---",
+    "",
+    `{/* AUTO-GENERATED from ${entry.npm}'s CHANGELOG.md (latest on npm: ${version}) by scripts/sync-releases.mjs — do not edit by hand. */}`,
+    "",
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
+  const blocks = sections.map((s) => {
+    const label = changelogLabel(s.date) || `v${s.version}`;
+    const body = toMdx(s.body, entry.sourceUrl) || "_No notes._";
+    return `<Update label="${label.replace(/"/g, '\\"')}" description="v${s.version.replace(/"/g, '\\"')}">\n${body}\n</Update>`;
+  });
+  await writeAtomic(resolve(repoRoot, entry.outputPath), frontmatter + "\n" + blocks.join("\n\n") + "\n");
+  console.log(`  wrote ${sections.length} version(s), newest ${sections[0]?.version ?? "none"}`);
+}
+
 async function syncEntry(entry) {
+  if (entry.npm) return syncNpmEntry(entry);
   if (!entry.repo || entry.repo.includes("<OWNER>")) {
     console.warn(`[skip] ${entry.outputPath}: repo slug not set (${entry.repo})`);
     return;
@@ -163,7 +265,7 @@ async function syncEntry(entry) {
 
 async function main() {
   const config = JSON.parse(await readFile(configPath, "utf8"));
-  const entries = filter ? config.filter((e) => e.repo === filter) : config;
+  const entries = filter ? config.filter((e) => (e.repo ?? e.npm) === filter) : config;
   if (entries.length === 0) {
     console.warn(`No entries matched filter "${filter}"`);
     return;
@@ -172,10 +274,11 @@ async function main() {
     try {
       await syncEntry(entry);
     } catch (err) {
-      console.error(`[error] ${entry.repo}: ${err.message}`);
+      console.error(`[error] ${entry.repo ?? entry.npm}: ${err.message}`);
       process.exitCode = 1;
     }
   }
 }
 
-main();
+// Run only as a script, so the parsers above can be imported by a test.
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
