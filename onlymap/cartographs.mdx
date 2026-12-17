@@ -1,21 +1,17 @@
 ---
 title: "Cartographs & Atlases"
-description: "Build print-ready map sheets and multi-page atlases with OnlyMap JS: millimetre layouts, georeferenced frames with fallback sources, derived furniture, projected plates, and print-resolution export."
+description: "Build print-ready map sheets and multi-page atlases with OnlyMap JS, in HTML or React. Lay out sheets in millimetres, use georeferenced frames with fallback sources, derived furniture and projected plates, and export at print resolution."
 icon: "print"
 ---
 
 ## Print maps are documents
 
-`@nika-js/onlymap/cartograph` is a separate entry for composing print-ready map sheets
-in HTML. A cartograph is measured in millimetres, not browser layout units. It combines
-live OnlyMap scenes and static georeferenced rasters with legends, scale bars, north
-indicators, graticules, text, shapes, and images.
+`@nika-js/onlymap/cartograph` is a separate entry for print-ready map sheets in HTML. A cartograph is a sheet that you measure in millimetres, not in browser layout units. It combines live OnlyMap scenes and static georeferenced rasters with legends, scale bars, north indicators, graticules, text, shapes and images. React has its own entry for the same sheets. See [Print layouts in React](#print-layouts-in-react).
 
-The cartograph entry is lazy and separate from the interactive-map entry. It does not
-increase the core map bundle, and a sheet containing only static frames never loads the
-map runtime.
+The cartograph entry loads lazily, and it is separate from the interactive-map entry. It does not make the core map bundle larger. A sheet that has only static frames never loads the map runtime.
 
-```html
+<CodeGroup>
+```html HTML
 <!doctype html>
 <link rel="stylesheet"
   href="https://unpkg.com/@nika-js/onlymap@0.16.10/dist/cartograph.css">
@@ -44,29 +40,72 @@ map runtime.
 </om-cartograph>
 ```
 
+```tsx React
+// npm install @nika-js/onlymap react react-dom
+import { useRef } from "react";
+import "@nika-js/onlymap/cartograph.css";
+import { OmMap, OmLayer } from "@nika-js/onlymap/react";
+import {
+  OmCartograph, OmFrame, OmText, OmLegend, OmScalebar, OmNorth, OmGraticule,
+  type OmCartographHandle,
+} from "@nika-js/onlymap/react/cartograph";
+
+export function ParcelSurvey() {
+  const sheet = useRef<OmCartographHandle>(null);
+  return (
+    <OmCartograph ref={sheet} size="A4" orientation="landscape" title="Parcel survey" dpi={300}>
+      <OmText kind="title" x={10} y={8} w={190} h={10}>{"{{title}}"}</OmText>
+
+      <OmFrame id="main" x={10} y={24} w={220} h={150}
+               center={[103.81, 1.31]} zoom={14.4}>
+        <OmMap basemap="positron">
+          <OmLayer id="parcels" type="GeoJsonLayer" data="./parcels.geojson"
+                   label="Parcels" color="#0f766e"
+                   getFillColor="'#0f766e'" pickable />
+        </OmMap>
+      </OmFrame>
+
+      <OmLegend for="main" x={235} y={24} w={48} h={55} />
+      <OmScalebar for="main" x={10} y={178} w={65} h={9}
+                  units="metric" />
+      <OmNorth for="main" x={210} y={176} w={16} h={18}
+               kind="rose" />
+      <OmGraticule for="main" x={10} y={24} w={220} h={150}
+                   interval={0.005} labels="outside" />
+    </OmCartograph>
+  );
+}
+```
+</CodeGroup>
+
+## Print layouts in React <sup>new in 0.16.11</sup>
+
+`@nika-js/onlymap/react/cartograph` builds the same sheets from React maps. Each component renders the cartograph element with the same name: `<OmCartograph>`, `<OmFrame>`, `<OmText>`, `<OmLegend>`, `<OmLegendRow>`, `<OmScalebar>`, `<OmNorth>`, `<OmGraticule>`, `<OmShape>`, `<OmImage>`, `<OmSource>` and `<OmAtlas>`. Do not render the `om-*` elements from JSX yourself.
+
+The attributes of each element become camelCase props, for example `overviewOf`, `atlasFit`, `fontSize` and `cropMarks`. A live frame takes an `<OmMap>` child in place of an inline `<om-map>`. So the layers come from your components and your state.
+
+- **One engine.** The frame drives your React map through its `MapController`. The camera of the frame, its millimetre box, the print-resolution capture and the derived legend work as they do for an inline `<om-map>`. The same layers give the same legend rows, scale, tokens and exported pixels. Tests compare a React sheet with its HTML twin pixel for pixel.
+- **The legend follows your state.** When your state adds, removes or restyles a layer, the legend and the credit line update.
+- **The camera of the frame wins.** `center`, `zoom`, `bearing` and `pitch` on `<OmFrame>` drive the map, as on an HTML sheet. The map ignores the camera props on the `<OmMap>` itself. The map needs no size, because the frame sizes it to its millimetre box.
+- **A frame waits for its map.** The `ready` promise of a frame does not settle before its `<OmMap>` has mounted.
+- **Text is a JavaScript string.** The children of `<OmText>` are its text. JSX reads braces as code, so write a token as a string: `{"{{title}}"}`.
+- **Refs.** The ref of `<OmCartograph>` is a handle with `ready()`, `export(options)`, `exportAtlas(options)`, `print({ dpi })`, `validate()`, `frame(id)`, `atlas` and `element` (the `<om-cartograph>`). `export`, `exportAtlas` and `print` first wait until every frame is ready. The ref of each other component is the element itself. For example, the ref of `<OmFrame>` has `georef`, `ready`, `captureAt(scale)` and `snapshot({ format })`.
+- **Your own controller.** To use a `MapController` that you built yourself, write `<OmFrame map={{ controller, element }}>`. `element` is the box that holds the canvas of the controller, and it must be inside the frame.
+- **A separate entry.** The React cartograph entry is separate from `@nika-js/onlymap/react`. So a React map that never prints does not load it. React, the React adapter, the cartograph entry and the core are not bundled into it. Your app and the sheet share one copy of each.
+
 ## Frames and cartographic furniture
 
 `<om-frame>` shows a picture from one of three kinds of source:
 
-- A **live frame** contains an inline `<om-map>` or references a map document with
-  `src`. The frame owns its camera, so the same map can appear at different extents on
-  one sheet. Export captures it again at the requested print resolution.
-- A **static frame** uses `mode="static"`, a raster image, `crs`, and four geographic
-  `corners`. Scale bars, grids, and north indicators use that georeference without
-  loading the interactive map runtime.
-- **Ordered sources** <sup>new in 0.10.6</sup>: a live frame can list several places its
-  picture may come from, as `<om-source>` children, and shows the first that actually
-  renders. See [Fallback sources](#fallback-sources) below.
+- A **live frame** contains an inline `<om-map>`, or it refers to a map document with `src`. The frame owns its camera, so one sheet can show the same map at different extents. Export captures the map again at the requested print resolution.
+- A **static frame** uses `mode="static"`, a raster image, `crs` and four geographic `corners`. Scale bars, grids and north indicators use that georeference. They do not load the interactive map runtime.
+- **Ordered sources** <sup>new in 0.10.6</sup>: a live frame can list several places that its picture can come from, as `<om-source>` children. It shows the first source that renders. See [Fallback sources](#fallback-sources) below.
 
-Furniture references a frame with `for="frame-id"`. A live-frame legend derives its
-rows from the map's resolved symbology, including classified breaks, raster ramps, and
-flat colours <sup>0.10.5</sup>, so the map and legend cannot drift apart. Static frames
-can use literal `<om-legend-row>` entries with `derived="false"`.
+Furniture refers to a frame with `for="frame-id"`. The legend of a live frame derives its rows from the resolved symbology of the map. This includes classified breaks, raster ramps and flat colours <sup>0.10.5</sup>. So the map and the legend always agree. Static frames can use literal `<om-legend-row>` entries with `derived="false"`.
 
 ### Colours by attribute <sup>new in 0.10.10</sup>
 
-A sheet has five themes (`theme="default|dark|sepia|blueprint|minimal"`), and each
-element's look can now be set on the element itself, beside the theme:
+A sheet has five themes (`theme="default|dark|sepia|blueprint|minimal"`). You can also set the look of each element on the element itself, next to the theme:
 
 | Element | Attributes |
 |---|---|
@@ -75,52 +114,36 @@ element's look can now be set on the element itself, beside the theme:
 | `<om-scalebar>`, `<om-north>`, `<om-graticule>` | `color` |
 | `<om-text>`, `<om-shape>` | `color`/`bg` and `fill`/`stroke`, as before |
 
-Each override writes the same `--om-carto-*` property the theme sets, scoped to that
-element, so the sheet on screen, the printed page and the exported image agree. Nothing
-else is styleable: an attribute outside these lists is a validator warning, not a quiet
-no-op — writing `background=` on the page, for instance, warns and changes nothing.
+Each override writes the same `--om-carto-*` property that the theme sets, scoped to that element. So the sheet on screen, the printed sheet and the exported image agree. You cannot style anything else. An attribute that is not in these lists does nothing, and the validator warns about it. For example, `background=` on the sheet gives a warning and changes nothing.
 
-Use `overview-of="main"` on a second frame to draw the main frame's footprint as a
-locator inset. Text supports page, frame, and atlas tokens such as `{{title}}`,
-`{{date}}`, `{{frame.main.scale}}`, and `{{atlas.name}}`.
+Use `overview-of="main"` on a second frame to draw the footprint of the main frame as a locator inset. Text supports sheet, frame and atlas tokens, for example `{{title}}`, `{{date}}`, `{{frame.main.scale}}` and `{{atlas.name}}`.
 
 ### A live frame follows its map <sup>since 0.8.3</sup>
 
-A live frame georeferences whatever its map is showing. Pan, rotate or tilt the map
-inside a frame and, once it settles, the north arrow, scale bar, graticule, locator
-inset and `{{frame.<id>.scale}}` all describe the view on screen — not the camera the
-document was saved with. Zoom out far enough and the world wraps inside the frame like
-any web map: the graticule labels each copy, the scale bar measures its own row. The
-frame never caps or rewrites the camera. `max-pitch` and `min-zoom` on `<om-map>` exist
-as author-set controls for a kiosk-style map, and nothing applies them for you.
+A live frame georeferences what its map shows. You can pan, rotate or tilt the map in a frame. When the map settles, the north arrow, scale bar, graticule, locator inset and `{{frame.<id>.scale}}` all describe the view on screen. They do not describe the camera that was saved in the document.
+
+If you zoom out far, the world wraps inside the frame, as in any web map. The graticule labels each copy, and the scale bar measures its own row. The frame never limits or changes the camera. `max-pitch` and `min-zoom` on `<om-map>` are controls that an author sets, for example for a kiosk map. Nothing applies them for you.
 
 ### Projected plates <sup>new in 0.10.0</sup>
 
-A live frame inherits the projection of the map it shows. Point it at a map whose
-`<om-map>` carries `crs="EPSG:5070"` and you get a properly projected plate — Albers,
-UTM, a national grid — with the graticule, scale bar and north arrow all placed through
-that plane. Choose the projection in the **map**, not the frame; see
-[Cartographic Maps](/onlymap/authoring#cartographic-maps) for what a projected map can
-and cannot carry.
+On this page, a plate is a sheet whose map uses a projected coordinate system. A live frame uses the projection of the map that it shows. If the `<om-map>` of the frame has `crs="EPSG:5070"`, you get a correctly projected plate, for example Albers, UTM or a national grid. The graticule, scale bar and north arrow are all placed through that plane.
+
+Set the projection on the **map**, not on the frame. See [Cartographic Maps](/onlymap/authoring#cartographic-maps) for what a projected map can and cannot carry.
 
 ### Freeze a frame to vector <sup>new in 0.10.0</sup>
 
-`frame.freeze({ format: "svg" })` turns a live frame into editable artwork in place —
-real `<path>` outlines and real `<text>` labels, with relief and imagery as images
-underneath. The frozen sheet opens with no JavaScript at all and still reads correctly.
-Freezing a projected frame writes the map's CRS onto it.
+`frame.freeze({ format: "svg" })` changes a live frame into editable artwork in place. The artwork has real `<path>` outlines and real `<text>` labels, with relief and imagery as images below them. The frozen sheet opens with no JavaScript and still shows correctly. When you freeze a projected frame, it gets the CRS of the map.
 
 ## Fallback sources <sup>new in 0.10.6</sup>
 
-`src=` names one place a frame's picture comes from and assumes it works. That holds in
-the app that wrote the sheet and often nowhere else: a relative path into an app's
-storage, or layers served by an app-local protocol, both fail when the file is opened
-elsewhere — and they fail *silently*. The map mounts, reports success, and draws an
-empty box ringed by a perfectly correct legend, scale bar and title.
+`src=` gives one place for the picture of a frame, and it assumes that this place works. Often this is true only in the app that wrote the sheet. For example, a relative path into the storage of an app fails when you open the file in a different place. Layers that an app-local protocol serves also fail.
 
-A frame can therefore declare several sources and show the first that **renders**:
+These failures are *silent*. The map mounts, reports success and draws an empty box. A correct legend, scale bar and title surround the empty box.
 
-```html
+So a frame can declare several sources and show the first source that **renders**:
+
+<CodeGroup>
+```html HTML
 <om-frame id="main" x="15" y="41" w="255" h="155" center="[-96, 38]" zoom="3.25">
   <om-source src="../maps/map-abc.html"></om-source>
   <om-source src="captures/main@2x.png"
@@ -128,33 +151,28 @@ A frame can therefore declare several sources and show the first that **renders*
 </om-frame>
 ```
 
-- **`src=` on the frame is shorthand** for the first `<om-source>`, so every existing
-  sheet keeps working. An inline `<om-map>` child always outranks both.
-- **One attribute, `src`, for both kinds.** The kind is read from the extension:
-  `.html` is a map document; `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif` or
-  `.svg` is a capture. Anything else is a validation error naming both — never a guess.
-- **"Rendered" means one drawable thing** after the map settles — a basemap, or rows on
-  any layer. Deliberately not "every layer loaded": a sheet whose fifth layer 404s is
-  degraded, not failed, and swapping it for a stale capture would be worse.
-- **A capture carries its own `corners` and `crs`**, because if it is what you are
-  seeing, the live map did not load and there is nothing else to take coordinates
-  from. Validation asks for them.
-- **The frame says which source it settled on** — a `data-om-carto-source="<index>"`
-  attribute and an `om-frame-source` event — so an editor can say "showing a capture".
-  Furniture re-places itself against whichever source won.
+```tsx React
+<OmFrame id="main" x={15} y={41} w={255} h={155} center={[-96, 38]} zoom={3.25}>
+  <OmSource src="../maps/map-abc.html" />
+  <OmSource src="captures/main@2x.png"
+            corners={[[-126, 50], [-66, 50], [-66, 23], [-126, 23]]} crs="EPSG:5070" />
+</OmFrame>
+```
+</CodeGroup>
+
+- **`src=` on the frame is shorthand** for the first `<om-source>`, so all existing sheets continue to work. An inline `<om-map>` child always has priority over both. In React, an `<OmMap>` child in the frame has priority over all `<OmSource>` children.
+- **One attribute, `src`, for both kinds.** The extension sets the kind. `.html` is a map document. `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.gif` or `.svg` is a capture. Any other extension is a validation error that names both kinds. The library never guesses.
+- **"Rendered" means one thing that draws** after the map settles: a basemap, or rows on any layer. It does not mean "every layer loaded", and this is intentional. A sheet whose fifth layer returns 404 is degraded, not failed. To replace that sheet with an old capture would be worse.
+- **A capture has its own `corners` and `crs`.** If you see the capture, the live map did not load. So no other source of coordinates exists. Validation asks for them.
+- **The frame tells which source it uses**, with a `data-om-carto-source="<index>"` attribute and an `om-frame-source` event. So an editor can show "showing a capture". The furniture moves to match the source that the frame uses. In React, the `onSourceChange` prop of `<OmFrame>` receives the same event.
 
 <Note>
-A saved sheet renders **in place**; it is not portable. Capture paths are relative, so
-moving the file alone breaks them, exactly as it already breaks a relative `src=`.
-Exporting is what produces a file that survives being sent to someone — it inlines the
-map and embeds the pictures.
+A saved sheet renders **in place**. It is not portable. Capture paths are relative, so they break if you move only the file. A relative `src=` breaks in the same way. To make a file that you can send to someone, export the sheet. The export puts the map into the file and embeds the pictures.
 </Note>
 
 ## Print and image export
 
-Sheets print at their real physical size through CSS `@page`. Live WebGL frames are
-re-rendered and temporarily replaced with print-resolution images before the print
-dialog opens, avoiding blank or screen-resolution map canvases.
+Sheets print at their real physical size through CSS `@page`. Before the print dialog opens, live WebGL frames render again. Print-resolution images temporarily replace them. This prevents blank map canvases and map canvases at screen resolution.
 
 ```js
 import {
@@ -167,30 +185,27 @@ const result = await renderCartograph(page, { dpi: 300 });
 // result.blob is a PNG by default; result.dpi reports the delivered resolution.
 ```
 
-Use `page.print({ dpi: 300 })` for print/PDF or `renderCartograph(page, { dpi: 300 })`
-for PNG/JPEG. A hosted cartograph can opt into `?print=1` and
-`?export=png&dpi=300` automation by setting `allow-url-actions` on its root; for an
-atlas, `?export=png&page=N` (1-based) exports one page of the run.
+Use `page.print({ dpi: 300 })` for print or PDF. Use `renderCartograph(page, { dpi: 300 })` for PNG or JPEG. In React, the ref of the sheet does this: `sheet.current.export({ dpi: 300 })`, `sheet.current.exportAtlas({ dpi })` and `sheet.current.print({ dpi })`. Each of these first waits until every frame is ready.
 
-Press-work attributes are available on `<om-cartograph>`:
+A hosted cartograph can accept `?print=1` and `?export=png&dpi=300` automation. To allow this, set `allow-url-actions` on its root element (`allowUrlActions` in React). For an atlas, `?export=png&page=N` exports one page of the run. `N` counts from 1.
 
-- `bleed` expands the printable sheet beyond the trim box.
+These press-work attributes are available on `<om-cartograph>`:
+
+- `bleed` makes the printable sheet larger than the trim box.
 - `crop-marks` draws trim marks inside that bleed.
-- `safe-zone` shows a screen-only guide and never appears in output.
-- `flatten` renders the final sheet as one raster for print workflows that mishandle
-  SVG or CSS effects.
+- `safe-zone` shows a guide on screen only. The guide never appears in the output.
+- `flatten` renders the final sheet as one raster. Use it for print workflows that handle SVG or CSS effects incorrectly.
 
-A map carrying an `<om-effect>` print finish exports as a single raster band, because
-the finish treats the whole frame — see
-[Print Finishes](/onlymap/authoring#print-finishes).
+In React, these are the `bleed`, `cropMarks`, `safeZone` and `flatten` props on `<OmCartograph>`.
+
+A map with an `<om-effect>` print finish exports as one raster band, because the finish applies to the whole frame. See [Print Finishes](/onlymap/authoring#print-finishes).
 
 ## One page per feature
 
-`<om-atlas>` turns a layer into a run of sheets — one page per feature. Frames carrying
-`atlas-fit="feature"` refit to the current feature, scale bars and tokens update for
-that page, and `renderCartographAtlas()` writes the run to one ZIP.
+`<om-atlas>` makes a run of sheets from a layer, with one page per feature. Frames with `atlas-fit="feature"` refit to the current feature. Scale bars and tokens update for each page. `renderCartographAtlas()` writes the run to one ZIP file.
 
-```html
+<CodeGroup>
+```html HTML
 <om-frame id="main" atlas-fit="feature" atlas-margin="0.15" ...></om-frame>
 <om-atlas for="main" layer="parcels" sort="lot"
           filter="$area > 500"
@@ -198,115 +213,86 @@ that page, and `renderCartographAtlas()` writes the run to one ZIP.
           page-name="{{atlas.name}}"></om-atlas>
 ```
 
+```tsx React
+function ParcelAtlas() {
+  const sheet = useRef<OmCartographHandle>(null);
+  return (
+    <OmCartograph ref={sheet} size="A4" orientation="landscape">
+      <OmFrame id="main" x={10} y={24} w={220} h={150}
+               atlasFit="feature" atlasMargin={0.15}>
+        <OmMap>
+          <OmLayer id="parcels" type="GeoJsonLayer" data={parcels} />
+        </OmMap>
+      </OmFrame>
+      <OmAtlas for="main" layer="parcels" sort="lot"
+               filter="$area > 500"
+               filename="lot-{{atlas.lot}}-{{atlas.name}}"
+               pageName="{{atlas.name}}" />
+    </OmCartograph>
+  );
+}
+```
+</CodeGroup>
+
 ```js
 import { renderCartographAtlas } from "@nika-js/onlymap/cartograph";
 
 const { blob, filenames, pages } = await renderCartographAtlas(page, { dpi: 300 });
 ```
 
+In React, `sheet.current.exportAtlas({ dpi: 300 })` does the same. To render only one page, add `page` to the options. This `page` counts from 0.
+
 <Warning>
-**`atlas-margin` is a fraction of the feature's extent, not millimetres** — the one
-spatial number in the sheet vocabulary that is not mm. The default is `0.15`; `0.1`–`0.3`
-is the useful range. `atlas-margin="10"` pads each side by ten feature-widths, so every
-page shows its subject as a speck. Since 0.10.9 the validator warns on a margin above 2,
-on a non-numeric value, and on a margin set without `atlas-fit="feature"`, where it does
-nothing.
+**`atlas-margin` is a fraction of the extent of the feature. It is not in millimetres.** It is the only spatial number in the sheet vocabulary that is not in mm. The default is `0.15`, and the useful range is `0.1`–`0.3`. `atlas-margin="10"` adds ten feature-widths on each side, so every page shows its subject as a very small speck. Since 0.10.9, the validator warns about a margin above 2 and about a value that is not a number. It also warns about a margin without `atlas-fit="feature"`, because there the margin does nothing.
 </Warning>
 
-Pages render sequentially through one live map rather than cloning WebGL contexts, so
-large atlases do not fail at the browser's context limit. The layer's features must be
-in the document — an atlas cannot page over what a tiled or server-backed layer has
-not loaded.
+Pages render one after the other through one live map. They do not clone WebGL contexts, so large atlases do not fail at the context limit of the browser. The features of the layer must be in the document. An atlas cannot page over features that a tiled or server-backed layer has not loaded.
 
 ### Turning the pages <sup>new in 0.10.9</sup>
 
-A reader can page an atlas anywhere the runtime runs — a plain browser, an embedding
-app's preview, an exported file:
+A reader can page through an atlas anywhere the runtime runs: in a plain browser, in the preview of an embedding app, or in an exported file.
 
-- **Keyboard:** `←`/`→`, `PageUp`/`PageDown`, `Home`, `End`, whenever focus is not in a
-  form field.
-- **An on-sheet pager**, `‹ 3 / 49 · Alabama ›`, at the sheet's foot. It is screen-only:
-  never printed, never in a PNG or JPEG, and stripped before a host saves the document.
-  `pager="none"` on `<om-atlas>` removes it for a host that draws its own.
-- **A host protocol**, for an app that shows the sheet in a cross-origin iframe and so
-  cannot reach `seek()`. On every page change the runtime posts
-  `{ source: "onlymap-cartograph", type: "atlas-page", index, count, name }` to its
-  parent window, and accepts
-  `{ source: "onlymap-cartograph-host", type: "atlas-seek", index }` back. The index is
-  0-based, like `seek(i)`.
+- **Keyboard:** `←`/`→`, `PageUp`/`PageDown`, `Home` and `End`. The keys work when the focus is not in a form field.
+- **An on-sheet pager**, `‹ 3 / 49 · Alabama ›`, at the foot of the sheet. It shows on screen only. It is never printed and never in a PNG or JPEG, and the runtime removes it before a host saves the document. `pager="none"` on `<om-atlas>` removes it, for a host that draws its own pager.
+- **A host protocol**, for an app that shows the sheet in a cross-origin iframe. Such an app cannot reach `seek()`. On each page change, the runtime posts `{ source: "onlymap-cartograph", type: "atlas-page", index, count, name }` to its parent window. It accepts `{ source: "onlymap-cartograph-host", type: "atlas-seek", index }` in return. The index counts from 0, as in `seek(i)`.
 
-Programmatically, the page element exposes `cartographEl.atlas` with `count`, `index`,
-`current`, `seek(i)`, `next()`, `filenames()` and `pageName(i)`, and fires
-`om-atlas-page`.
+In code, the `<om-cartograph>` element has `cartographEl.atlas` with `count`, `index`, `current`, `seek(i)`, `next()`, `filenames()` and `pageName(i)`. It fires `om-atlas-page` on each page change.
 
 ## Colour and validation
 
-Set `cvd="deuteranopia"`, `protanopia`, `tritanopia`, or `achromatopsia` to review the
-whole page through a colour-vision-deficiency simulation. `lintLegendColours()` detects
-legend entries that collapse under those simulations.
+Set `cvd="deuteranopia"`, `protanopia`, `tritanopia` or `achromatopsia` to see the whole sheet through a simulation of a colour-vision deficiency. `lintLegendColours()` finds legend entries that become the same colour in those simulations.
 
-`validateCartographString()` checks the page without loading the map core.
-`validateCartographDeep()` additionally validates inline live-map manifests when the
-core is already available. Diagnostics use the same structured error and warning shape
-as `OmMap.validate()`.
+`validateCartographString()` checks the sheet without loading the map core. `validateCartographDeep()` also validates the manifests of inline live maps when the core is already loaded. The diagnostics use the same structured error and warning shape as `OmMap.validate()`.
 
 ## Attribution on a sheet
 
-Free non-commercial cartographs include an OnlyMap foot credit in print and image
-exports. An authored `<om-text>` credit mentioning OnlyMap satisfies the attribution
-requirement; a verified commercial key on a live frame's map removes it, and
-`<om-cartograph keep-badge>` keeps it voluntarily <sup>0.8.4</sup>. The sheet credits
-itself **once**: a map inside a frame carries no badge of its own <sup>0.10.8</sup>, so a
-plate with a main map and two locator insets is credited once, not three times. See
-[Licensing & Telemetry](/onlymap/licensing-and-telemetry).
+Free non-commercial cartographs include an OnlyMap credit at the foot of the sheet in print and image exports. An `<om-text>` credit that you write and that mentions OnlyMap satisfies the attribution requirement. A verified commercial key on the map of a live frame removes the credit. `<om-cartograph keep-badge>` keeps the credit if you want it <sup>0.8.4</sup>.
 
-**Basemap credits move to the sheet too** <sup>new in 0.11.3</sup>. A map inside a frame no
-longer shows its own OpenStreetMap or CARTO attribution: the sheet credits every provider
-**once**, at the page's bottom-right, opposite the OnlyMap credit. A frozen frame records
-its providers in an `attribution` attribute —
-`attribution="© OpenStreetMap contributors · © CARTO"` — so a static or exported sheet still
-credits its tiles with nothing loaded; set it yourself on a placed image whose tiles need
-credit. A fallback capture `<om-source>` takes the same `attribution`, and the sheet credits it
-while that capture is what the frame shows <sup>0.11.4</sup> — record it with the capture's
-`corners`, since a capture is only shown when the live map did not load. If your own
-`<om-text>` already names a provider, the sheet leaves it out of its line.
+The sheet credits itself **once**. A map inside a frame has no badge of its own <sup>0.10.8</sup>. So a sheet with a main map and two locator insets has one credit, not three. See [Licensing & Telemetry](/onlymap/licensing-and-telemetry).
+
+**Basemap credits also move to the sheet** <sup>new in 0.11.3</sup>. A map inside a frame does not show its own OpenStreetMap or CARTO attribution. The sheet credits each provider **once**, at the bottom-right of the sheet, opposite the OnlyMap credit.
+
+A frozen frame records its providers in an `attribution` attribute, for example `attribution="© OpenStreetMap contributors · © CARTO"`. So a static or exported sheet still credits its tiles when nothing is loaded. Set this attribute yourself on a placed image whose tiles need credit.
+
+A fallback capture `<om-source>` takes the same `attribution`. The sheet credits it while the frame shows that capture <sup>0.11.4</sup>. Record it together with the `corners` of the capture, because the frame shows a capture only when the live map did not load. If your own `<om-text>` already names a provider, the sheet does not repeat that provider in its credit line.
 
 ## Changes since 0.8.0
 
-Behaviour fixes a sheet author may have worked around:
+These changes fix behaviour that a sheet author possibly worked around:
 
-- **0.8.1** — A frame switched from static back to live no longer shows its old capture
-  as a ghost behind the map. `max-pitch` on `<om-map>` added.
-- **0.8.2 / 0.8.3** — The tilt cap a frame briefly imposed is gone; the frame now
-  handles any view the map can show, and its furniture follows the map's settled view.
-  Sheets saved zoomed-out or steeply tilted open as authored. `min-zoom` added.
-- **0.10.0** — A projected frame is no longer placed upside down; relief reaches a
-  projected sheet's corners; contour lines stop re-downloading elevation on every edit.
-- **0.10.7** — A sheet now shows the *current* version of the map it points at. It used
-  to serve the copy it fetched first, so a restyled map never reached the sheet — and a
-  sheet that seemed to work only after you opened the map first was this.
-- **0.10.8** — One attribution credit per sheet, not one per frame.
-- **0.11.3** — Basemap credits (OpenStreetMap, CARTO, …) move off the frames into one
-  line in the page's corner, and frozen frames keep them.
-- **0.11.4** — A frame that falls back to its saved capture credits that capture's providers.
-- **0.11.5** — On a frame whose map uses a projected `crs`, popups appear and a click on a
-  feature reports its longitude and latitude. Popups used to stay hidden there, and
-  `zoom-to-feature` went to the wrong place.
-- **0.11.6** — Curved labels (`TextOnPathLayer`) take `pickable`, and a click on one reports
-  the river or road it names, so a `{{name}}` popup no longer comes up blank.
-- **0.12.0** — A projected frame can show satellite or OpenStreetMap imagery, as an image
-  `TileLayer` in its map. Relief on a projected sheet sits where it belongs; it was a few
-  pixels south at low zoom. A globe (`projection="globe"`) is not allowed in a frame.
-- **0.13.0** — Projected sheets on the common national grids are drawn by the GPU, and
-  can carry vector tiles and the `positron`, `liberty` and `bright` basemaps. A story
-  step can switch a sheet's projection.
-- **0.13.1** — A sheet prints the basemap credit for every keyless preset (`dark-matter`,
-  `positron`, `voyager`, `liberty`, `bright`). Exported and frozen sheets went out uncredited.
-- **0.13.2** — Terrain presets credit their data on the sheet.
-- **0.13.3** — A WMS draws in a frame, as a tiled layer in its map.
-- **0.16.2** — Text pins (`<om-pin>`) on a frame's map print and export with the sheet.
-  A `TextLayer` label in an SVG export or a frame frozen to SVG keeps its
-  background box, line breaks, font weight and rotation, as on screen.
-
-For the complete element and attribute reference, see the
-[package cartograph guide](https://github.com/NikaGeospatial/onlymapjs/blob/main/docs/cartograph.md).
+- **0.8.1**: A frame that changes from static back to live no longer shows its old capture as a ghost behind the map. `max-pitch` on `<om-map>` is added.
+- **0.8.2 / 0.8.3**: The tilt limit that a frame set for a short time is removed. The frame now handles any view that the map can show, and its furniture follows the settled view of the map. Sheets saved zoomed out or steeply tilted open as the author saved them. `min-zoom` is added.
+- **0.10.0**: A projected frame is no longer upside down. Relief reaches the corners of a projected sheet. Contour lines no longer download elevation again on each edit.
+- **0.10.7**: A sheet now shows the *current* version of the map that it points to. Before, it showed the copy that it fetched first, so a restyled map never got to the sheet. This also explains a sheet that worked only after you opened the map first.
+- **0.10.8**: One attribution credit per sheet, not one per frame.
+- **0.11.3**: Basemap credits (OpenStreetMap, CARTO, …) move off the frames into one line in the corner of the sheet. Frozen frames keep them.
+- **0.11.4**: A frame that uses its saved capture credits the providers of that capture.
+- **0.11.5**: On a frame whose map uses a projected `crs`, popups appear. A click on a feature reports its longitude and latitude. Before, popups stayed hidden there, and `zoom-to-feature` went to the wrong place.
+- **0.11.6**: Curved labels (`TextOnPathLayer`) accept `pickable`. A click on a curved label reports the river or road that it names, so a `{{name}}` popup is no longer empty.
+- **0.12.0**: A projected frame can show satellite or OpenStreetMap imagery, as an image `TileLayer` in its map. Relief on a projected sheet is in the correct position. Before, it was a few pixels too far south at low zoom. A globe (`projection="globe"`) is not allowed in a frame.
+- **0.13.0**: The GPU draws projected sheets on the common national grids. These sheets can have vector tiles and the `positron`, `liberty` and `bright` basemaps. A story step can change the projection of a sheet.
+- **0.13.1**: A sheet prints the basemap credit for each keyless preset (`dark-matter`, `positron`, `voyager`, `liberty`, `bright`). Before, exported and frozen sheets had no credit.
+- **0.13.2**: Terrain presets credit their data on the sheet.
+- **0.13.3**: A WMS draws in a frame, as a tiled layer in its map.
+- **0.16.2**: Text pins (`<om-pin>`) on the map of a frame print and export with the sheet. A `TextLayer` label in an SVG export, or in a frame frozen to SVG, keeps its background box, line breaks, font weight and rotation, as on screen.
+For the complete reference of elements and attributes, see the [package cartograph guide](https://github.com/NikaGeospatial/onlymapjs/blob/main/docs/cartograph.md).

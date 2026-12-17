@@ -1,23 +1,16 @@
 ---
 title: "React Native"
-description: "@nika-js/onlymap-native runs the full OnlyMap runtime inside an Expo React Native app: the same layers, expression accessors, and live data, driven from JSX over a JSON bridge."
+description: "@nika-js/onlymap-native runs the full OnlyMap runtime in an Expo React Native app. You get the same layers, expression accessors and live data, and you control them from JSX through a JSON bridge."
 icon: "mobile"
 ---
 
 ## What it is
 
-`@nika-js/onlymap-native` is the official React Native adapter for OnlyMap JS.
-It packages the complete web runtime — every layer type, data format, live
-transport, and validation rule — inside a secure WebView served from a
-loopback-only host, and gives you `<OmMap>` and `<OmLayer>` components that
-speak the same vocabulary as the web library. The adapter owns the JSON
-bridge, the app lifecycle (background suspend, foreground resume), and
-WebView renderer recovery.
+`@nika-js/onlymap-native` is the official React Native adapter for OnlyMap JS. It packages the complete web runtime in a secure WebView. This includes every layer type, data format, live transport and validation rule. A host that accepts only loopback connections serves the WebView.
 
-It is not a native MapLibre renderer and not the web `@nika-js/onlymap/react`
-adapter: it is the OnlyMap runtime itself, hosted natively. A 20-fixture
-parity gate keeps the React Native surface byte-identical to the web React
-adapter at the intermediate-representation level.
+The adapter gives you `<OmMap>` and `<OmLayer>` components that use the same vocabulary as the web library. The adapter manages the JSON bridge and the app lifecycle (suspend in the background, resume in the foreground). It also recovers the WebView renderer.
+
+It is not a native MapLibre renderer. It is also not the web `@nika-js/onlymap/react` adapter. It is the OnlyMap runtime itself, hosted in a native app. A parity gate with 20 fixtures makes sure that the React Native surface is identical, byte for byte, to the web React adapter at the intermediate-representation level.
 
 ```tsx
 import { OmLayer, OmMap } from "@nika-js/onlymap-native";
@@ -52,9 +45,7 @@ export default function RiderMap() {
 | Bare React Native | Planned (`0.2.0`) |
 | Flutter (`onlymap_flutter`) | Planned — same bridge protocol |
 
-Install the package and follow the setup in its bundled `llms.txt` (local
-networking permission, cleartext-for-loopback exception, and the Metro config
-extension for the packaged host assets):
+Install the package. Then follow the setup in its bundled `llms.txt`. The setup covers the local networking permission, the cleartext exception for loopback and the Metro config extension for the packaged host assets.
 
 ```bash
 npm install @nika-js/onlymap-native
@@ -63,63 +54,36 @@ npx expo install expo-build-properties
 
 ## The rules that differ from web
 
-- **Accessors are expression strings, never functions.** `getPosition="[$lon, $lat]"`
-  crosses the JSON bridge; `getPosition={(d) => ...}` cannot and is rejected.
-- **Props are camelCase JSX**, not the web manifest's kebab-case attributes.
-- **Everything crossing the bridge is finite plain JSON.** Bulk data stays out
-  of the bridge: pass URLs (the full web format matrix works unchanged from a
-  URL inside the packaged host — GeoJSON, CSV, KML, GPX, FlatGeobuf, GeoArrow
-  including zstd, GeoParquet, Shapefile, range-requested COG), WebSocket
-  `source="upsert"` streams with `streamKey`, or `refresh` polling.
-- **Native UI lives beside the map**, driven by the imperative handle and
-  `useOmMapWatch`. The web's widgets, overlays, stories, and draw have no
-  native components yet — but `<OmMap html={manifestString}>` hosts a raw
-  HTML manifest so the full DOM lane runs in the WebView; sketches reach
-  React Native as GeoJSON via `onDrawChange`, measure readouts via
-  `onMeasure`.
-- **Events for taps, watch tokens for continuous state.** Per-layer
-  `onClick` is the tap-selection channel. `useOmMapWatch` mirrors
-  continuous state (viewport, layers, data) last-write-wins — hover picks
-  share the `selection` token, so a tap's trailing hover can overwrite the
-  click in the same render batch if you try to drive selection UI from it.
-- **`emit()` runs core-backed actions** (`fly-to`, `zoom-in`, `zoom-out`,
-  `zoom-to-feature`, registered custom actions) exactly as on the web
-  `MapController`. DOM-manifest actions (`toggle-layer`, `filter-layer`,
-  overlay/tooltip/story actions, `set-basemap`) deliberately warn and do
-  nothing natively — express those through React props and state.
+- **Accessors are expression strings, never functions.** `getPosition="[$lon, $lat]"` can go through the JSON bridge. `getPosition={(d) => ...}` cannot, and the adapter rejects it.
+- **Props are camelCase JSX.** They are not the kebab-case attributes of the web manifest.
+- **Everything that goes through the bridge is finite plain JSON.** Keep bulk data out of the bridge. Use one of these:
+  - URLs. All the web data formats work from a URL inside the packaged host, with no change: GeoJSON, CSV, KML, GPX, FlatGeobuf, GeoArrow (also with zstd), GeoParquet, Shapefile and COG with range requests.
+  - WebSocket `source="upsert"` streams with `streamKey`.
+  - `refresh` polling.
+- **Native UI goes next to the map.** You control it with the imperative handle and `useOmMapWatch`. The web widgets, overlays, stories and drawing tools do not have native components yet. But `<OmMap html={manifestString}>` hosts a raw HTML manifest, so the full DOM lane runs in the WebView. Sketches reach React Native as GeoJSON through `onDrawChange`. Measure readouts reach it through `onMeasure`.
+- **Use events for taps and watch tokens for continuous state.** The `onClick` prop of each layer is the channel for tap selections. `useOmMapWatch` copies continuous state (viewport, layers, data), and the last write wins. Hover picks use the same `selection` token. So a hover after a tap can overwrite the click in the same render batch. Do not drive selection UI from this token.
+- **`emit()` runs core-backed actions** (`fly-to`, `zoom-in`, `zoom-out`, `zoom-to-feature` and registered custom actions) exactly as the web `MapController` does. DOM-manifest actions (`toggle-layer`, `filter-layer`, overlay, tooltip and story actions, `set-basemap`) intentionally give a warning and do nothing in a native app. Use React props and state for these.
 
 ## The imperative handle
 
-A ref (or `useOmMap()` in descendants) exposes the `MapController` surface,
-all Promise-returning: `flyTo`, `flyToBounds`, `zoomBy`, `setView`,
-`getViewState`, `project`, `getSelection`, `emit`, `snapshot`, `stats`,
-`data`, `dataInViewport`, `irSnapshot`, `reload`, `hostFile` (copies a device
-file into the served tree and returns a local URL for layer `data`), and
-`injectPick`.
+A ref, or `useOmMap()` in child components, gives the `MapController` surface. All of these methods return a Promise: `flyTo`, `flyToBounds`, `zoomBy`, `setView`, `getViewState`, `project`, `getSelection`, `emit`, `snapshot`, `stats`, `data`, `dataInViewport`, `irSnapshot`, `reload`, `hostFile` and `injectPick`. `hostFile` copies a file from the device into the served tree, and returns a local URL for the `data` of a layer.
 
-`injectPick` is the consumer testing surface: a synthetic selection travels
-the same code path as a real tap and reaches your per-layer
-`onClick`/`onHover`, so interaction handling is testable in CI without a
-device. `reload()` deliberately rebuilds the WebView renderer and replays
-canonical state; repeated calls are harmless.
+Use `injectPick` to test your app. A synthetic selection goes through the same code path as a real tap, and it reaches the `onClick` and `onHover` of your layers. So you can test interaction handling in CI without a device.
+
+`reload()` intentionally rebuilds the WebView renderer and replays the canonical state. It is safe to call it more than once.
 
 ## Lifecycle, verified on hardware
 
-The adapter suspends rendering and live transports when the app backgrounds
-and restores them on foreground; WebView renderer loss replays configuration,
-the complete layer document, settled camera, and watches. These are tested
-claims, not intentions: the acceptance suite runs on an iOS simulator and an
-Android emulator in CI on every change, and on physical hardware the full
-flow suite is green — including a five-minute background against a live
-WebSocket feed (current data within seconds of returning), airplane-mode
-network loss with structured errors and unattended recovery, and bridge
-round-trip latency measured at ~8.5 ms median on a mid-range Android phone.
+When the app goes to the background, the adapter suspends rendering and live transports. When the app returns to the foreground, the adapter restores them. If the WebView renderer is lost, the adapter replays the configuration, the complete layer document, the settled camera and the watches.
+
+Tests verify these claims. The acceptance suite runs on an iOS simulator and an Android emulator in CI on every change. On physical hardware, the full flow suite passes. It includes these tests:
+
+- Five minutes in the background with a live WebSocket feed. The data is current a few seconds after the app returns.
+- Network loss in airplane mode, with structured errors and recovery that needs no user action.
+- Bridge round-trip latency, measured at about 8.5 ms median on a mid-range Android phone.
 
 ## Reference
 
-- The package ships `llms.txt` (the complete agent-facing authoring
-  reference) and an installable agent skill — both inside the npm tarball.
-- Repository, examples, and acceptance evidence:
-  [github.com/NikaGeospatial/onlymap-native](https://github.com/NikaGeospatial/onlymap-native)
-- Licensing: commercial keys support app-scoped `apps` claims for packaged
-  applications — see [Licensing & Telemetry](/onlymap/licensing-and-telemetry).
+- The package includes `llms.txt` (the complete authoring reference for agents) and an agent skill that you can install. Both are in the npm tarball.
+- Repository, examples and acceptance evidence: [github.com/NikaGeospatial/onlymap-native](https://github.com/NikaGeospatial/onlymap-native)
+- Licensing: commercial keys support app-scoped `apps` claims for packaged applications. See [Licensing & Telemetry](/onlymap/licensing-and-telemetry).

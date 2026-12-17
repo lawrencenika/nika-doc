@@ -1,91 +1,127 @@
 ---
 title: "Licensing & Telemetry"
-description: "Free for non-commercial use with attribution; commercial licensing lifts the free-plan limits. What telemetry collects, and how to turn it off."
+description: "Free for non-commercial use with attribution. A commercial license removes the free-plan limits. What telemetry collects, and how to turn it off."
 icon: "scale-balanced"
 ---
 
 ## Licensing
 
-OnlyMap JS is proprietary software. It is **free for non-commercial use with attribution** — personal projects, education, academic research, and evaluation. Commercial use needs a commercial license. Commercial use includes for-profit products, internal tools, revenue-generating services, paid consulting, and government work. The full terms are in the package's `LICENSE.md`.
+OnlyMap JS is proprietary software. It is **free for non-commercial use with attribution**. Non-commercial use includes personal projects, education, academic research, and evaluation. Commercial use needs a commercial license. Commercial use includes for-profit products, internal tools, services that make money, paid consulting, and government work. The full terms are in the package's `LICENSE.md`.
 
 ### The Free Plan
 
 Without a license key, a map runs on the free plan:
 
-- Up to **5 layers** per map, and **25,000 rows per layer** (20 MB per data fetch).
-- A small badge shows on the map: **"OnlyMap by NIKA. Free for non-commercial use."** You must keep the badge visible. This is a condition of the free non-commercial grant.
-- A limit never breaks the map. A layer past the **layer** cap does not render. A layer past the **row** cap renders its first 25,000 rows and shows a dismissible on-map notice that the data is partial, so a capped map is still useful without pretending to be complete. Either way, the validation stream names the exact limit and how to lift it.
-- Readers editing a layer <sup>0.14.0</sup> cannot take it past the row cap: a drawn feature that would is refused, with a diagnostics warning. Text pins (`<om-pin>`) <sup>0.16.2</sup> are not layers and never count toward the limits.
-- **The limits apply only on hosted http(s) pages** (since 0.6.0). In a development context — localhost, a `file://` page, or any non-web scheme such as a desktop app shell — every cap lifts so you can build without friction. The attribution badge stays in all contexts.
-- The exemption is a technical convenience, not a license grant: commercial deployment — hosted **or** shipped inside a packaged app — requires a commercial key regardless of whether the technical limits were active (LICENSE.md §3).
+- A map can have up to **5 layers**. A layer can have up to **25,000 rows**, and each data fetch can be up to 20 MB.
+- The map shows a small badge: **"OnlyMap by NIKA. Free for non-commercial use."** You must keep the badge visible. This is a condition of the free non-commercial grant.
+- A limit never breaks the map. A layer past the **layer** limit does not show. A layer past the **row** limit shows its first 25,000 rows. It also shows a notice on the map that says the data is not complete. The reader can close the notice. So a limited map is still useful, and it does not seem complete when it is not. In both cases, the validation stream names the limit and tells you how to remove it.
+- Readers who edit a layer <sup>0.14.0</sup> cannot take it past the row limit. The map refuses a drawn feature that would do this, and it shows a warning in the diagnostics. Text pins (`<om-pin>`, `<OmPin>` in React) <sup>0.16.2</sup> are not layers, so they never count toward the limits.
+- **The limits apply only on hosted http(s) pages** (since 0.6.0). In a development context, all limits are removed so that you can build freely. A development context is localhost, a `file://` page, or a page with a scheme that is not a web scheme, such as a desktop app shell. The attribution badge stays in all contexts.
+- This exemption is a technical convenience. It is not a license grant. Commercial deployment needs a commercial key, both on a hosted page and inside a packaged app. This is true even when the technical limits were not active (LICENSE.md §3).
 
 ### License Keys
 
-A license key lifts all limits and removes the badge:
+A license key removes all limits and removes the badge:
 
-```html
+<CodeGroup>
+```html HTML
 <om-map license-key="om_live_…">
 ```
+
+```tsx React
+import { configureLicense } from "@nika-js/onlymap";
+
+// Once, at startup. It applies to every map on the page.
+configureLicense("om_live_…");
+```
+</CodeGroup>
+
+From script on an HTML page, the same call is:
 
 ```ts
 OmMap.configureLicense("om_live_…");
 ```
 
-Removing the badge is something a commercial license *permits*, not something it
-requires. `keep-badge` on `<om-map>` (or `OmMap.setKeepBadge(true)`) lifts the free-plan
-limits while still crediting OnlyMap <sup>new in 0.8.4</sup>; the badge then shows the
-credit without the "free for non-commercial use" sentence, which would not describe a
-paid deployment. The preference is page-level and live, and a cartograph's foot credit
-follows it — `<om-cartograph keep-badge>` opts a static sheet in on its own, with no map
-runtime.
+A commercial license *permits* you to remove the badge. It does not require you to remove it. Use `keep-badge` on `<om-map>` (or `OmMap.setKeepBadge(true)`) to remove the free-plan limits and still credit OnlyMap <sup>new in 0.8.4</sup>. The badge then shows the credit without the sentence "free for non-commercial use", because that sentence is not true for a paid deployment. In React, call `setKeepBadge(true)` from `@nika-js/onlymap`. This setting applies to the whole page, and it applies at once. The credit at the foot of a cartograph follows it. `<om-cartograph keep-badge>` sets it on a static sheet that has no map runtime.
 
-A print sheet credits itself **once** <sup>since 0.10.8</sup>: a map mounted inside a
-cartograph frame carries no badge of its own, because the sheet is the published
-artefact and renders the credit for the whole page. A plate with a main map and two
-locator insets is credited once, not three times.
+A print sheet credits itself **once** <sup>since 0.10.8</sup>. A map inside a cartograph frame shows no badge of its own, because the sheet is the published item and shows the credit for the whole page. So a sheet with one main map and two locator insets has one credit, not three.
 
-A key is **publishable and deployment-restricted**. It is bound to your domains, so it is safe to put in the page source, like a map-provider API key. It verifies offline, with no network round-trip, so it works in CI and in air-gapped environments. For licensing questions, see [nikaplanet.com/onlymap](https://www.nikaplanet.com/onlymap).
+A key is **publishable and limited to your deployments**. It is bound to your domains, so you can put it in the page source, as you do with a map-provider API key. The library checks the key offline, with no network request, so it works in CI and in air-gapped environments. For licensing questions, see [nikaplanet.com/onlymap](https://www.nikaplanet.com/onlymap).
 
-**Which sites a key covers.** Each domain on a key is matched against the page's host. `acme.com` covers exactly that host, not `www.acme.com`; `*.acme.com` covers `acme.com` itself and every subdomain at any depth, such as `www.acme.com` and `maps.eu.acme.com`. A map inside an `<iframe srcdoc>` <sup>since 0.13.7</sup>, the way documentation sites, notebooks and CMS pages embed a live map, counts as the site that embeds it. An iframe sandboxed without `allow-same-origin` has no site of its own, so no key can license it.
+**Which sites a key covers.** The library compares each domain on a key with the host of the page:
 
-**When a key expires** <sup>new in 0.13.6</sup>, the map does not break: it returns to the free plan — the badge comes back and the free-plan limits apply — and shows a dismissible notice at the top of the map: *"Your API key has expired, please contact us if you wish to renew it."* One dismissal covers every map on the page until it reloads. Expiry is checked when the page loads. Only an expired key is shown to visitors; a malformed key, or one for another domain, is a console warning.
+- `acme.com` covers only that host. It does not cover `www.acme.com`.
+- `*.acme.com` covers `acme.com` and every subdomain at any depth, such as `www.acme.com` and `maps.eu.acme.com`.
+- A map inside an `<iframe srcdoc>` <sup>since 0.13.7</sup> counts as the site that contains the iframe. Documentation sites, notebooks and CMS pages show live maps in this way.
+- An iframe that is sandboxed without `allow-same-origin` has no site of its own. No key can license it.
 
-A key can also be scoped to one or more packaged applications, for a map shipped inside a native app shell rather than served from a domain. The app passes its own identifier at startup:
+**When a key expires** <sup>new in 0.13.6</sup>, the map does not break. It goes back to the free plan: the badge comes back and the free-plan limits apply. The map also shows a notice at the top: *"Your API key has expired, please contact us if you wish to renew it."* The reader can close the notice. One close applies to every map on the page until the page loads again. The library checks the expiry date when the page loads. Visitors see a notice only for an expired key. A key that is not valid, or a key for another domain, gives a warning in the console.
+
+You can also limit a key to one or more packaged applications. Use this for a map inside a native app shell, not on a domain. The app gives its own identifier when it starts:
 
 ```ts
 await OmMap.configureLicense("om_live_…", { appId: "com.example.riders" });
 ```
 
-The identifier must come from the platform's own build metadata — never from page script or a bridge message, which the library cannot tell apart from the real thing. Because of that, app scoping is a deployment marker rather than an enforced boundary the way a domain is: ask for a key scoped by **both** your domains and your app identifiers where a deployment has both.
+The identifier must come from the platform's own build metadata. Never take it from page script or from a bridge message, because the library cannot tell these from the real identifier. For this reason, an app scope marks a deployment, but it is not a boundary that the library enforces, as a domain is. If a deployment has both domains and app identifiers, ask for a key that names **both**.
 
 ### Third-Party Software
 
-The published bundle includes open-source components (deck.gl, MapLibre GL, Apache Arrow, the GeoTIFF/raster stack, and others). Each component keeps its own permissive license (MIT, ISC, BSD, Apache-2.0). The full list, with the license texts, ships in the package as `THIRD-PARTY-LICENSES.md`. The library generates this list from the dependency tree at each release. OnlyMap's own terms do not change those licenses.
+The published bundle includes open-source components, for example deck.gl, MapLibre GL, Apache Arrow and the GeoTIFF raster stack. Each component keeps its own permissive license (MIT, ISC, BSD, Apache-2.0). The package includes the full list, with the license texts, as `THIRD-PARTY-LICENSES.md`. The library makes this list from the dependency tree at each release. OnlyMap's own terms do not change those licenses.
 
 ## Telemetry
 
-The library reports **one deployment-scoped usage snapshot per map, per page load**. The snapshot holds the layer types and counts, the widget types, the renderer, the library version, and the page hostname. The library also reports **errors from its own code** — never from your page scripts. Both go to a NIKA-operated first-party endpoint. The full payload schema is in the package's `docs/telemetry.md`.
+The library sends **one usage snapshot per map, per page load**. The snapshot describes the deployment, not the visitor. It contains:
 
-The library **never** collects page paths or URLs, your data or its contents, coordinates, cookies, or any persistent visitor identifier. A test suite stays silent, because a `headless` map never reports.
+- the layer types and counts
+- the widget types
+- the renderer
+- the front-end: `html` for an `<om-map>`, `react` for a React `<OmMap>`, or `programmatic` for a `MapController`
+- the library version
+- the hostname of the page
 
-For a restricted or offline network, the package's guide `docs/offline.md` <sup>0.16.3</sup> lists every request the library makes on its own — telemetry and error reports, CRS lookups at epsg.io, the Vega and web-ifc downloads — with the switch that stops each. A license key is checked in the browser and makes no request.
+React maps and `MapController` maps send the same snapshot as `<om-map>` <sup>new in 0.16.11</sup>. Before 0.16.11, only `<om-map>` sent it.
+
+The library also reports **errors from its own code**. It never reports errors from your page scripts. Both reports go to an endpoint that NIKA operates. The full payload schema is in the package's `docs/telemetry.md`.
+
+The library **never** collects page paths or URLs, your data or its contents, coordinates, cookies, or a persistent visitor identifier. A `headless` map never sends a report, so test suites stay silent.
+
+For a restricted or offline network, read the package's guide `docs/offline.md` <sup>0.16.3</sup>. It lists every request that the library makes on its own, and the switch that stops each one. These requests are telemetry and error reports, CRS lookups at epsg.io, and the Vega and web-ifc downloads. The library checks a license key in the browser, so the key makes no request.
 
 ### Opting Out
+
+To stop usage snapshots and error reports for every map on the page:
 
 ```ts
 OmMap.configureTelemetry({ disabled: true });   // global — usage snapshots AND error reports
 ```
 
-```html
+In React, import `configureTelemetry` from `@nika-js/onlymap` and make the same call. To turn telemetry off for one map:
+
+<CodeGroup>
+```html HTML
 <om-map telemetry="off">                        <!-- per map -->
 ```
 
+```tsx React
+<OmMap telemetry="off">                         {/* per map */}
+```
+</CodeGroup>
+
+The map reads this setting when it becomes ready, and it sends the snapshot at that time. So set it before then: a change after the map is ready does not take back a snapshot that was already sent.
+
 ### `map-id`
 
-`map-id` is an optional attribute. It identifies the **map artifact**, not the visitor. Usage can then tell one popular dashboard from many different maps:
+`map-id` is an optional attribute. It identifies the **map**, not the visitor. With it, usage data can tell one popular dashboard from many different maps:
 
-```html
+<CodeGroup>
+```html HTML
 <om-map map-id="0f2c6a1e-88f7-4c3e-9d41-7b1f3f9f2ab7">
 ```
 
-It is author-controlled page metadata. Nothing is stored on the visitor's device. You can change or delete it at any time. It is never required.
+```tsx React
+<OmMap mapId="0f2c6a1e-88f7-4c3e-9d41-7b1f3f9f2ab7">
+```
+</CodeGroup>
+
+The author controls this value in the page. Nothing is stored on the visitor's device. You can change or remove it at any time. It is never necessary.

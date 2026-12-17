@@ -1,21 +1,20 @@
 ---
 title: "Remotion"
-description: "@nika-js/onlymap-remotion renders OnlyMap maps as frames inside a Remotion composition: bring a route, a list of places, or a story, and the camera, markers and video length are derived from that data."
+description: "@nika-js/onlymap-remotion renders OnlyMap maps as frames in a Remotion composition. You give it a route, a list of places or a story, and it derives the camera, the markers and the video length from that data."
 icon: "clapperboard"
 ---
 
 ## What it is
 
-Remotion makes videos by screenshotting a React page once per frame. A map is
-the worst possible thing to screenshot: tiles stream in asynchronously, labels
-settle over hundreds of milliseconds, and the camera animates on its own clock.
-Point Remotion at a map naively and you get blurry frames, missing labels, and
-a video that renders differently every time.
+Remotion makes videos. It takes a screenshot of a React page once for each frame. A map is very difficult to screenshot:
 
-`@nika-js/onlymap-remotion` makes a map safe to screenshot. Every frame is held
-until the map reports it has genuinely finished drawing, and a frame is a pure
-function of the frame number — the same frame renders byte-identically whether
-it is produced alone, in sequence, or out of order.
+- Tiles stream in asynchronously.
+- Labels take hundreds of milliseconds to settle.
+- The camera animates on its own clock.
+
+If you simply point Remotion at a map, you get blurry frames and missing labels. The video is also different each time that you render it.
+
+`@nika-js/onlymap-remotion` makes a map safe to screenshot. Each frame waits until the map reports that it has completely finished drawing. Each frame depends only on the frame number. So a frame renders to the same bytes when you render it alone, in sequence or out of order.
 
 ```tsx
 import { OmMapVideo, omMapVideoMetadata } from "@nika-js/onlymap-remotion";
@@ -24,14 +23,12 @@ import { OmMapVideo, omMapVideoMetadata } from "@nika-js/onlymap-remotion";
 <OmMapVideo src={staticFile("map.html")} route={route} zoom={14} pitch={55} />
 ```
 
-It is an independent integration, not affiliated with or endorsed by Remotion.
+It is an independent integration. Remotion does not endorse it, and it is not affiliated with Remotion.
 
 ## Which tool for which job
 
 <Note>
-If the video is *just the map moving* — no titles, no overlays, one output —
-you do not need this package. `npx onlymapjs record map.html --out flyby.mp4`
-is one command and has none of the caveats below.
+If the video shows *only the map moving*, with no titles, no overlays and one output, you do not need this package. Use `npx onlymapjs record map.html --out flyby.mp4`. It is one command, and none of the cautions below apply to it.
 </Note>
 
 | You want | Use |
@@ -43,10 +40,7 @@ is one command and has none of the caveats below.
 
 ## Bring data, not coordinates
 
-The camera should be derived from data you already have. The prop you pass to
-`<OmMapVideo>` selects the source, and `omMapVideoMetadata` derives the
-composition's duration from that same prop — so a longer route is a longer
-video, and an extra stop is a longer tour.
+Derive the camera from data that you already have. The prop that you give to `<OmMapVideo>` selects the source. `omMapVideoMetadata` derives the duration of the composition from the same prop. So a longer route gives a longer video, and an extra stop gives a longer tour.
 
 | You have | Prop | Derived for you |
 |---|---|---|
@@ -68,20 +62,13 @@ video, and an extra stop is a longer tour.
 />
 ```
 
-TypeScript permits only one camera source at a time, so a contradictory
-composition does not compile. Anything the wrapper cannot express — a spring, a
-data-driven zoom, a camera chasing live telemetry — drops to the `useOmManifest`
-and `useOmCamera` hooks it is built from.
+TypeScript accepts only one camera source at a time. So a composition with conflicting camera sources does not compile. Some cameras are not possible with the wrapper, for example a spring, a data-driven zoom or a camera that follows live telemetry. For these, use the `useOmManifest` and `useOmCamera` hooks. The wrapper is built from these hooks.
 
-Hand-typed coordinate arrays are the escape hatch, not the starting point. If
-you find yourself typing longitudes, you probably want a route file instead.
+Use coordinate arrays that you type by hand only as a last option. If you type longitudes, you probably need a route file.
 
 ## Overlays that track geography
 
-This is the capability a recorded MP4 cannot offer. Because the map is live DOM
-inside your React tree, `projectLngLat` gives a coordinate's screen position
-each frame, so Remotion content — `<Sequence>`-timed, `interpolate()`-animated —
-stays pinned to a place as the camera flies over it.
+A recorded MP4 cannot do this. The map is live DOM in your React tree. So `projectLngLat` gives the screen position of a coordinate in each frame. Your Remotion content stays on a place while the camera flies over it. This content can use `<Sequence>` timing and `interpolate()` animation.
 
 ```tsx
 <OmMapVideo src={staticFile("map.html")} route={route}
@@ -91,59 +78,29 @@ stays pinned to a place as the camera flies over it.
 ```
 
 <Warning>
-Projection must be committed with `flushSync` inside `onFrameSettled` — a plain
-`setState` lands after the frame is captured, so every overlay renders one frame
-stale and visibly lags the map. The `useProjectedPoints` helper does this for
-you.
+Commit the projection with `flushSync` inside `onFrameSettled`. A plain `setState` applies after the frame is captured. Then each overlay renders one frame late, and you can see it lag behind the map. The `useProjectedPoints` helper does this for you.
 </Warning>
 
 ## The rules that differ from ordinary Remotion
 
-- **ANGLE GL is required, not preferred.** Remotion's default software renderer
-  cannot create a WebGL context for the map — every render fails. Set
-  `Config.setChromiumOpenGlRenderer("angle")` in `remotion.config.ts`, or pass
-  `chromiumOptions: { gl: "angle" }` to programmatic `@remotion/renderer` calls,
-  which do not read the config file.
-- **Preview and render gate differently, on purpose.** Studio releases each
-  frame as soon as the camera is written, so scrubbing is instant and tiles pop
-  in behind the playhead. Rendering always waits for the map to settle,
-  whatever the preview does. Set `previewGate="exact"` to preview at final
-  quality.
-- **Studio cannot host interactive map UI.** Its preview overlays consume
-  pointer events before a composition sees them, so buttons and map gestures
-  inside a composition receive nothing. Interactive shot composing runs as a
-  separate page (`npm run rig`) that writes a JSON file a composition loads;
-  tweaks belong in the props panel via a zod `schema`.
-- **Manifests are prepared before mounting.** Every `<om-map>` gains the
-  recording switch, `<script>` tags are removed (they never execute under
-  `innerHTML`, and a second OnlyMap runtime would fail deck.gl's
-  duplicate-version check), and `loop` is stripped. Each warns once.
-- **Text pins are in the frame; wait budgets grow with them.** An `<om-pin>`
-  <sup>OnlyMap 0.16.2</sup> is drawn on the map canvas, and on a map with pins
-  `whenSettled()` and `snapshot()` also wait, for up to 10 seconds, for the pins'
-  web fonts and their ground on terrain — so a frame never shows a stand-in font.
-  Maps without pins capture exactly as before.
-- **Concurrency turns over.** Measured on a basemap scene: `2` → 1.66×,
-  `4` → 1.90×, `8` → **slower than 4**. Use `--concurrency 2`; every worker is
-  a browser tab with a cold tile cache, so start at `1` on metered providers.
+- **ANGLE GL is required.** Remotion's default software renderer cannot create a WebGL context for the map, so every render fails. Set `Config.setChromiumOpenGlRenderer("angle")` in `remotion.config.ts`. Programmatic `@remotion/renderer` calls do not read the config file. For these calls, pass `chromiumOptions: { gl: "angle" }`.
+- **Preview and render wait differently. This is intentional.** Studio releases each frame when the camera is written. So scrubbing is instant, and tiles appear after the playhead has passed. A render always waits for the map to settle, whatever the preview does. To preview at final quality, set `previewGate="exact"`.
+- **Studio cannot host interactive map UI.** Its preview overlays take pointer events before a composition receives them. So buttons and map gestures inside a composition receive nothing. To compose shots interactively, run the separate page `npm run rig`. It writes a JSON file that a composition loads. Put small changes in the props panel with a zod `schema`.
+- **Manifests are prepared before they mount.** The package makes these changes, and it warns once for each:
+  - Every `<om-map>` gets the recording switch.
+  - It removes `<script>` tags. They never run under `innerHTML`, and a second OnlyMap runtime would fail the duplicate-version check of deck.gl.
+  - It removes `loop`.
+- **Text pins are in the frame, and they make the wait longer.** An `<om-pin>` <sup>OnlyMap 0.16.2</sup> is drawn on the map canvas. On a map with pins, `whenSettled()` and `snapshot()` also wait for the web fonts of the pins and for their ground on terrain. They wait for up to 10 seconds. So a frame never shows a substitute font. Maps without pins capture as before.
+- **More concurrency is not always faster.** Measured on a basemap scene: `2` → 1.66×, `4` → 1.90×, `8` → **slower than 4**. Use `--concurrency 2`. Each worker is a browser tab with an empty tile cache. So on metered providers, start at `1`.
 
-## Verified, not asserted
+## Verified by tests
 
-The determinism claim is enforced by a render suite that boots a real browser:
-the same frame rendered twice in separate processes must be byte-identical, and
-a frame rendered out of order must equal the same frame rendered cold. A
-cross-check renders the same manifest through `onlymapjs record` and through the
-plugin and compares them — currently 0.9999 structural similarity at aligned
-story time, across two different Chromium and GL stacks.
+A render suite enforces the determinism claim. It starts a real browser. The same frame, rendered two times in separate processes, must be identical byte for byte. A frame rendered out of order must be the same as that frame rendered from a cold start.
+
+A cross-check renders the same manifest through `onlymapjs record` and through the plugin, and compares the two. The current structural similarity is 0.9999 at aligned story time, across two different Chromium and GL stacks.
 
 ## Reference
 
-- The package ships `llms.txt` (the complete agent-facing reference) and an
-  installable agent skill — both inside the npm tarball.
-- Peers: `@nika-js/onlymap` at an exact version (it bundles deck.gl, which
-  fails on duplicate versions), `remotion` ≥ 4.0.342, React ≥ 18. `zod` is
-  optional, for props-panel schemas.
-- Licensing: free for non-commercial use provided the in-frame OnlyMap
-  attribution survives into the output; commercial use needs a key. Remotion
-  and OnlyMap JS carry their own separate terms — see
-  [Licensing & Telemetry](/onlymap/licensing-and-telemetry).
+- The package includes `llms.txt` (the complete reference for agents) and an agent skill that you can install. Both are in the npm tarball.
+- Peers: `@nika-js/onlymap` at an exact version, because it bundles deck.gl, which fails on duplicate versions. `remotion` ≥ 4.0.342 and React ≥ 18. `zod` is optional, for props-panel schemas.
+- Licensing: free for non-commercial use, if the OnlyMap attribution in the frame stays in the output. Commercial use needs a key. Remotion and OnlyMap JS each have their own separate terms. See [Licensing & Telemetry](/onlymap/licensing-and-telemetry).
