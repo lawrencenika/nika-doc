@@ -73,7 +73,7 @@ getFillColor="$value > 100 ? [255,0,0] : [0,128,255]"
 getText="formatDate($time, 'datetime', 'UTC')"
 
 // Or plain functions. scale() and colorRamp() come from "@nika-js/onlymap/react":
-getPosition={(d) => [d.lon, d.lat]}
+getPosition={(d: { lon: number; lat: number }) => [d.lon, d.lat]}
 getFillColor={scale("sequential", ["#ffffcc", "#800026"], { domain: [0, 700] })}
 ```
 </CodeGroup>
@@ -84,7 +84,7 @@ The built-in functions include `scale()`, `colorRamp()`, `clamp()`, `lerp()`, `f
 - `pow` takes an `exponent=` at the end (`scale($v, pow, [0, 30], domain=[0, 100], exponent=2)`). For a straight line, use `linear`.
 - The compiler accepts only a fixed list of operations. It does not run `eval`, so expressions that an agent or another untrusted source writes are safe. To use arbitrary JavaScript, add an explicit `js` opt-in on the layer.
 
-In React, the same expression strings go in the camelCase prop (`getPosition="[$lon, $lat]"`), and a plain function also works (`getPosition={(d) => [d.lon, d.lat]}`). `scale()` and `colorRamp()` <sup>new in 0.16.11</sup> are also JavaScript functions, which you import from `@nika-js/onlymap/react`. `scale("sequential", ["#fee2e2", "#b91c1c"], { domain: [0, 8] })` returns a function. The same code builds it as the expression `scale($mag, sequential, […], domain=[0, 8])`, so a function accessor gives the same colors. A React expression that does not compile is reported and the layer is left out, as on `<om-layer>` <sup>new in 0.16.11</sup>. Before 0.16.11, it stopped the whole map.
+In React, the same expression strings go in the camelCase prop (`getPosition="[$lon, $lat]"`), and a plain function also works (`getPosition={(d: { lon: number; lat: number }) => [d.lon, d.lat]}`). Give the row a type: `<OmLayer>` cannot infer it, and strict TypeScript rejects an untyped `d`. `scale()` and `colorRamp()` <sup>new in 0.16.11</sup> are also JavaScript functions, which you import from `@nika-js/onlymap/react`. `scale("sequential", ["#fee2e2", "#b91c1c"], { domain: [0, 8] })` returns a function. The same code builds it as the expression `scale($mag, sequential, […], domain=[0, 8])`, so a function accessor gives the same colors. A React expression that does not compile is reported and the layer is left out, as on `<om-layer>` <sup>new in 0.16.11</sup>. Before 0.16.11, it stopped the whole map.
 
 Classification attributes take the class boundaries from the data, not from a `domain=` that you write. `classify-by="magnitude"` on a layer calculates class breaks from the loaded rows and colors the fill:
 
@@ -1404,7 +1404,7 @@ function RaiseBuildings() {
   const site = useMemo(() => [{ at: centre }], [centre]);
 
   <OmMap center={[103.82, 1.35]} zoom={14} style={{ height: "100vh" }}>
-    <OmLayer id="site" type="ScatterplotLayer" data={site} getPosition={(d) => d.at} getRadius={400} />
+    <OmLayer id="site" type="ScatterplotLayer" data={site} getPosition={(d: { at: [number, number] }) => d.at} getRadius={400} />
     <OmHandle
       at={centre}
       name="Move the site"
