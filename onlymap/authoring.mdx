@@ -163,7 +163,9 @@ A raster does not use the `data` attribute. The layer's own reader streams a Geo
 
 In React, a `COGLayer` takes its file as `src` or as deck's own prop name, `geotiff`. Where deck uses a different name from the attribute, both names work: `min`/`max` or `rescaleMin`/`rescaleMax`, `nodata` or `nodataOverride`, `maxCacheBytes` or `maxCacheByteSize`. If you give both, deck's name wins.
 
-## Web Map Services <sup>new in 0.13.3</sup>
+## Web Map Services
+
+<sup>new in 0.13.3</sup>
 
 A WMS draws an area that you ask for. A raster `TileLayer` asks the WMS once for each tile, so the images arrive and are cached as in any tile pyramid. Write the GetMap request as the service documents it. Put tokens where the values of each tile go:
 
@@ -244,7 +246,9 @@ WMS tiles work on Web Mercator maps, on projected maps, and in cartograph frames
 
 Some servers send no CORS headers, but their tiles load as plain images. The map still shows these tiles, under the map <sup>0.13.4</sup>. `cors-fallback="off"` leaves those tiles empty. Validation names any tile token that the map cannot fill <sup>0.13.3</sup>.
 
-## Clustering Overlapping Points <sup>new in 0.11.0</sup>
+## Clustering Overlapping Points
+
+<sup>new in 0.11.0</sup>
 
 When the reader zooms out, thousands of points can stack on each other. Clustering turns them into count bubbles that split as the reader zooms in. It is one attribute on the layer, not a different layer type. The layer keeps its id, its data, its colors and sizes for the single points, its popups and its actions:
 
@@ -314,7 +318,9 @@ function Plants() {
 
 **Bubbles when zoomed out, icons when zoomed in**: use two layers over the same file with `visible-zoom-range`s that do not overlap. Put the clustered layer on `[0, 12]` with `cluster-max-zoom="11"`, and an `IconLayer` on `[12, 24]`. Clustering does not apply on a projected (`crs=`) sheet. There, the layer shows without clusters, with a warning.
 
-## Features That Appear by Zoom <sup>new in 0.13.5</sup>
+## Features That Appear by Zoom
+
+<sup>new in 0.13.5</sup>
 
 `min-zoom-field="minzoom"` hides each row until the map zooms in to the row's own value. For example, capitals show from the start, towns at 8, and villages only when you zoom in close:
 
@@ -443,7 +449,9 @@ In React, a raster's `min` and `max` can also be deck's own names, `rescaleMin` 
 - A value counts as nodata when it is equal to the layer's `nodata` or is NaN. The store's own fill value (usually 0) does not count as missing, so name it with `nodata="…"`.
 - To keep the values, a Zarr layer keeps each loaded tile in memory, as a `COGLayer` does. `identify="off"` turns inspection off and keeps memory use as before.
 
-## Band Math on Rasters <sup>new in 0.16.0</sup>
+## Band Math on Rasters
+
+<sup>new in 0.16.0</sup>
 
 A `COGLayer` can calculate one value for each pixel from its bands on the GPU, for example a vegetation or water index. The result has a color and a legend, as a single band has. Use a preset with `index`, or write the formula with `expr`:
 
@@ -480,7 +488,9 @@ Pixels where the formula is not valid are transparent, for example where an inpu
 
 Band math does not work together with `bands` (the formula selects its bands) or with `shading`. It reads one file, so an index from scenes with one file for each band is not available yet. The "Compute a vegetation index" example is a playground: type a formula, and the map draws again.
 
-## STAC Catalogs <sup>new in 0.16.1</sup>
+## STAC Catalogs
+
+<sup>new in 0.16.1</sup>
 
 Set a layer's `data` to a [STAC](https://stacspec.org/) catalog, and the map draws the footprint of every item that the catalog links to. A click can open the image of an item. It works for a catalog that is not on the internet, for example on a laptop, a network drive or an office server.
 
@@ -553,7 +563,9 @@ function Scenes() {
 
 **Serving a catalog from your own computer.** The server must answer HTTP Range requests, because the map reads parts of a GeoTIFF in this way. `npx http-server --cors` does this. Python's built-in `http.server` does not. With it, any image over 1 MiB fails to open, but the catalog JSON still loads. Since 0.16.0, the error names this cause and the fix. The full guide is `docs/stac.md` in the package.
 
-## Rasters Behind a Login or Offline <sup>new in 0.16.3</sup>
+## Rasters Behind a Login or Offline
+
+<sup>new in 0.16.3</sup>
 
 **Logins.** `OmMap.configureData({ headers, credentials, fetch })` goes with `COGLayer` range requests (headers and credentials since 0.16.1). It also goes with every request that a `ZarrLayer` makes for its store, as it already did with data files. So you write signing, a proxy or a token refresh once, and it also covers imagery:
 
@@ -625,7 +637,9 @@ To load models interactively, use `<om-widget type="ifc-loader">`. It is a drop 
 - A model with real-world elevation, on a map with no `terrain` attribute, gives a validation **error**. Any value removes the error, also `terrain="off"`.
 - A georeferenced model on a map with no basemap and no terrain gives a "no spatial context" warning.
 
-## Terrain Below Sea Level <sup>new in 0.13.2</sup>
+## Terrain Below Sea Level
+
+<sup>new in 0.13.2</sup>
 
 `terrain="seascape"` is a bathymetry preset that needs no key: the seafloor of the whole world (GEBCO), with regional surveys up to zoom 14. Do not use it for navigation. To fly *down* into it, for example into a canyon or onto a seabed, let the camera turn around the ground and not around sea level:
 
@@ -911,7 +925,9 @@ For temporal playback, the `time-slider` widget animates a filter over a time fi
 - `format`, `date-style` and `time-zone` label the current value, as on the `filter` widget.
 - In React, the widget reports each step through `onFilterChange`. Pass the range to the layer's `filterRange`, as in the filter example above.
 
-## One Clock for Several Layers <sup>new in 0.16.8</sup>
+## One Clock for Several Layers
+
+<sup>new in 0.16.8</sup>
 
 A map has one current time. Every layer that says how it takes a time shows that time. Rows with timestamps, a series of dated COG scenes, the time dimension of a Zarr cube, and `{time}` tiles move together, from one slider or one line of code:
 
@@ -1059,7 +1075,9 @@ function Compare() {
 
 All of these limits apply live, and you can use them together. They work with and without a basemap. `max-bounds` also works on projected maps. The React props <sup>0.16.5–0.16.6</sup> also apply live. Without JSX, use `controller.setMinZoom()`, `setMaxPitch()`, `setMaxBounds()` and `setDoubleClickZoom()`. `controller.ready` and `isReady()` tell you when the map is ready.
 
-## Drawing, Editing, and Saving <sup>new in 0.14.0</sup>
+## Drawing, Editing, and Saving
+
+<sup>new in 0.14.0</sup>
 
 ### Drawing
 
@@ -1181,7 +1199,9 @@ OmMap.configureSave(async (req) => {
 - Since 0.16.0, a handler receives two kinds of request, so check `req.kind` first.
 - In React, import `configureSave` from `@nika-js/onlymap` and register the same handler. `useOmEdit().saveEdits()` and `controller.saveEdits()` call it.
 
-### Exporting as KML or Shapefile <sup>new in 0.16.6</sup>
+### Exporting as KML or Shapefile
+
+<sup>new in 0.16.6</sup>
 
 GeoJSON export is built in. KML and Shapefile are optional drivers, so a page that never exports them never downloads their code. Register them once:
 
@@ -1242,7 +1262,9 @@ In React, `<OmSession>` <sup>new in 0.16.11</sup> runs the same code as `<om-sta
 
 Your own state already holds layer visibility and filters, so the session does not save them in React.
 
-## Text Pins <sup>new in 0.16.2</sup>
+## Text Pins
+
+<sup>new in 0.16.2</sup>
 
 `<om-pin>` is a short label with a dot on its point. It is not the same as an `<om-overlay>`: a pin is part of the picture. It shows in `snapshot()`, in the SVG export (as real text with its box), on printed and exported cartograph sheets, and in recorded video.
 
@@ -1310,7 +1332,9 @@ const [pins, setPins] = useState<AnnotationDescriptor[]>([
 - Undo reports the opposite change through the same callbacks. For example, an undone delete calls `onPinAdd`.
 - Without JSX, use `controller.setAnnotations(list)` and `controller.watchAnnotationChanges(fn)`.
 
-## Your Own Edit Tools <sup>new in 0.16.0</sup>
+## Your Own Edit Tools
+
+<sup>new in 0.16.0</sup>
 
 The draw widget draws shapes and changes them. For anything else that a reader must drag (a height, a rotation, a radius, a marker along a line), put a handle on the map and say what a drag does:
 
@@ -1521,7 +1545,9 @@ To mirror state, and not read events, use `getStore(token)`. It gives a `{subscr
 
 A map for print, such as an atlas plate, a poster or a regional reference sheet, needs different defaults from a map that the reader pans. A plate is one printed map sheet. Everything below is a layer or an attribute on the map itself, so the frame of a sheet gets all of it.
 
-### A real projection <sup>new in 0.10.0</sup>
+### A real projection
+
+<sup>new in 0.10.0</sup>
 
 <CodeGroup>
 ```html HTML
@@ -1581,7 +1607,9 @@ A projected map cannot have the items below. Each one is a validation error with
 
 `reference-scale="1:6500000"` declares the scale at which the sheet is drawn. Millimetre sizes elsewhere on the map (transform tolerances, buffer widths) then convert to ground units. Without it, any `mm` value is a validation error that names this attribute. In React, it is the `referenceScale` prop <sup>new in 0.16.11</sup>, which the map reads when it mounts.
 
-### Data in a local grid <sup>new in 0.12.0</sup>
+### Data in a local grid
+
+<sup>new in 0.12.0</sup>
 
 Data with eastings and northings (British National Grid, SVY21, State Plane, a UTM zone) converts to longitude and latitude when it loads, on any map. A file that names its own coordinate system needs nothing. The library reads and applies a shapefile's `.prj`, a FlatGeobuf or GeoParquet header, or a legacy GeoJSON `crs` member. If the file does not name its system, declare it on the layer. This also overrides the file:
 
@@ -1602,7 +1630,9 @@ Data with eastings and northings (British National Grid, SVY21, State Plane, a U
 - If coordinates are too large to be degrees, and no system is named anywhere, the map's diagnostics report them. The map does not draw them in the ocean.
 - Datum shifts are the standard seven-parameter ones, correct to a few metres.
 
-### A globe <sup>new in 0.12.0 · preview</sup>
+### A globe
+
+<sup>new in 0.12.0 · preview</sup>
 
 <CodeGroup>
 ```html HTML
@@ -1623,7 +1653,9 @@ When you zoom out, the Earth is a sphere that you can turn. When you zoom in, it
 - Text, icon and popup-badge layers, arcs, heatmap-style aggregation layers and terrain cannot draw on a globe yet. Each one is a validation error with a fix. Put labels in `<om-overlay>` elements, and routes in a `PathLayer` through points along the route.
 - A globe cannot be in a cartograph frame, and you cannot use it together with `crs`.
 
-### Shaded relief <sup>new in 0.9.1</sup>
+### Shaded relief
+
+<sup>new in 0.9.1</sup>
 
 <CodeGroup>
 ```html HTML
@@ -1648,7 +1680,9 @@ The validator tells you two things:
 On a sheet, put the relief **under** a land color that is partly transparent, for example `get-fill-color="[226,206,166,88]"`, with alpha at about 80–90. Do not use an opaque one. Under alpha 255, the library still calculates the relief and it still costs render time, but the reader sees none of it. This is the most common cause of a plate that looks flat.
 </Note>
 
-### Geometry that your data does not contain <sup>new in 0.10.0</sup>
+### Geometry that your data does not contain
+
+<sup>new in 0.10.0</sup>
 
 `<om-transform>` inside a layer changes its geometry when the data loads:
 
@@ -1675,7 +1709,9 @@ On a sheet, put the relief **under** a land color that is partly transparent, fo
 
 Millimetre values need `reference-scale` on the map. Ground units (`50m`) never need it. `buffer` works on polygons only. `simplify` and `smooth` work on lines and polygons. Points pass through without change, and the validator tells you. In React, `transforms` on `<OmLayer>` takes the `<om-transform>` children in order, each as `{ type, params }` with the attributes as text. It takes effect on React layers since 0.16.11.
 
-### Labels that follow the line they name <sup>new in 0.10.0</sup>
+### Labels that follow the line they name
+
+<sup>new in 0.10.0</sup>
 
 <CodeGroup>
 ```html HTML
@@ -1702,7 +1738,9 @@ This is the oldest label convention, and no other web-map library has it: the na
 - `letter-spacing` spaces out the letters of a name. This is the convention for rivers and mountain ranges.
 - Add `pickable` to make labels clickable <sup>0.11.6</sup>. A click gives the feature that the label names, so a `{{name}}` popup shows the fields of that river.
 
-### Editable vector export <sup>new in 0.10.0</sup>
+### Editable vector export
+
+<sup>new in 0.10.0</sup>
 
 ```js
 const svg = await map.snapshot({ format: "svg" });          // SVG text
@@ -1716,7 +1754,9 @@ const file = await map.snapshot({ format: "svg", as: "blob" });
 - Since 0.16.2, exported `TextLayer` labels match the screen: their background box, line breaks and wrapping, font weight and rotation. [Text pins](#text-pins) export as real text with their box.
 - In React, `ref.current.snapshot({ format: "svg" })` works the same.
 
-## Print Finishes <sup>new in 0.9.0</sup>
+## Print Finishes
+
+<sup>new in 0.9.0</sup>
 
 <CodeGroup>
 ```html HTML

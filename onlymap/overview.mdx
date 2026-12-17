@@ -122,7 +122,10 @@ Two optional commands complete the setup:
 - **Export a map as editable vector** <sup>new in 0.10.0</sup>: `snapshot({ format: "svg" })` gives real `<path>` outlines and real `<text>` labels for Illustrator or a print shop. Relief and imagery go under them as images.
 - **A printed finish in one attribute** <sup>new in 0.9.0</sup>: `<om-effect preset="vintage">` changes the look of the rendered frame. Seven looks are included. Each look is made of named operations that you can also write yourself. Sizes are in millimetres, so a 600 dpi export has the same texture that you set on screen. An `effects` widget <sup>0.9.1</sup> switches the finish live, and undo records the switch. See [Print Finishes](/onlymap/authoring#print-finishes).
 
-### A Full 3D Scene, Still Just Attributes <sup>new in 0.3</sup>
+### A Full 3D Scene, Still Just Attributes
+
+<sup>new in 0.3</sup>
+
 - **Terrain**: `terrain="terrarium"` adds real elevation with no configuration (AWS tiles that need no key). Geographic layers lie on the surface automatically. You can also give your own DEM tile URL or register presets. Since 0.15.0, relief keeps its true height at every zoom. Below zoom 12 it was drawn too flat before. If you increased `terrain-exaggeration` to correct for this, decrease it again. In React, use the `terrain` prop on `<OmMap>` <sup>new in 0.16.11</sup>.
 - **Below sea level** <sup>new in 0.13.2</sup>: `terrain="seascape"` draws the seafloor of the whole world with no key. `camera-target="terrain"` lets the camera go down into a canyon or onto a seabed. You can rank several DEMs on one map, for example a sharp survey over a regional grid. Use `nodata` for holes and `vertical-offset` to correct a datum. `npx onlymapjs inspect-terrain` tells you which values to set, and `npx onlymapjs dem-tiles` turns a GeoTIFF into terrain tiles. `terrain-tint="depth"` shades the seabed by depth, and `map.getCamera()` gives altitude and clearance. See [Terrain Below Sea Level](/onlymap/authoring#terrain-below-sea-level).
 - **Scene lighting**: set `lighting="daylight|studio|flat|custom"`. Use the `lighting-*` attributes for fine control. `lighting-sun-date` calculates the position of the sun from a date and the map location. A `lighting` widget shows these settings as presets and sliders.
@@ -171,7 +174,10 @@ Two optional commands complete the setup:
 - **One clock for several layers** <sup>new in 0.16.8</sup>: `time="2024-06-01"` on `<om-map>` is the current time of the map. Every layer that takes a time follows it: rows with a timestamp (`time-field`), a dated series of COG files, the time dimension of a Zarr cube, and `{time}` tiles. A `time-slider` with no `layer` controls all of them. React has `<OmMap time onTimeChange>` and `<OmTimeSlider>`. See [One Clock for Several Layers](/onlymap/authoring#one-clock-for-several-layers).
 - **Private endpoints**: `OmMap.configureData({ headers, credentials, fetch })` keeps credentials out of the markup. It applies to data files, and since 0.16.3 also to `COGLayer` and `ZarrLayer` requests.
 
-### Drawing, Editing, and Saving <sup>new in 0.14</sup>
+### Drawing, Editing, and Saving
+
+<sup>new in 0.14</sup>
+
 - **Readers edit the features of a loaded file** <sup>new in 0.14.0</sup>: `editable` on a layer and `edit` in the `modes` of the draw widget let a reader select a feature, drag its corners or the whole shape, and delete it. The reader can also draw new features into the layer. This works for GeoJSON, shapefile, KML, GPX, FlatGeobuf and GeoParquet. Each change is one undo step. The file does not change until you save. In React, use `<OmLayer editable idField onEdit>` and `useOmEdit()` <sup>new in 0.16.11</sup>. See [Drawing, Editing, and Saving](/onlymap/authoring#drawing-editing-and-saving).
 - **Save edits to your own storage** <sup>new in 0.14.0</sup>: the widget's Save button offers a GeoJSON copy or "Overwrite the original". "Overwrite the original" calls the handler that you register once with `OmMap.configureSave`. The handler gets the file's ETag for an `If-Match` upload. `map.reloadLayer(id)` gets a changed file again without a page reload. Since 0.16.0 it applies unsaved edits again, by `id-field`, feature id or fingerprint.
 - **Sessions that stay after the page closes** <sup>new in 0.16.0</sup>: `<om-state>` keeps drawings, edits, text pins, the camera, layer toggles, filters and story positions. It keeps them in a file next to the page (`site-plan.html` → `site-plan.state.json`), or in the browser with `storage="browser"`. `map.state` reads and restores the same data from script. In React, use `<OmSession>` <sup>new in 0.16.11</sup>.
@@ -227,7 +233,10 @@ Two optional commands complete the setup:
 - **How the map draws**: `renderInfo()` <sup>new in 0.16.11</sup>, on `<om-map>` and on the React controller, tells you the renderer. On a projected map, it also tells you if the GPU or the CPU reprojects each layer.
 - **Custom layer classes**: `@nika-js/onlymap/deck` exports the bundled deck.gl classes again. Extensions that you add with `OmMap.registerLayer` use the renderer's own class hierarchy. A desktop app can register its own layers (local-file rasters, catalog sources) as first-class manifest types.
 
-### Framework & Programmatic Integration <sup>new in 0.4</sup>
+### Framework & Programmatic Integration
+
+<sup>new in 0.4</sup>
+
 - **`MapController`**: a programmatic front-end for frameworks. Typed `LayerDescriptor`s drive the same core, with no DOM manifest. It adds camera methods, `emit`, `injectPick`, `snapshot`, and the picking queries `pickAt`, `pickRect` and `unproject` with a `pickMode` switch <sup>0.11.5</sup> (also on `<om-map>`). It also has the callbacks `onViewChange`, `onMapPoint` and `onTilesetLoad`.
 - **External-store contract**: `getStore(token)` gives a `{subscribe, getSnapshot}` store for each token (`viewport`, `selection`, `layers`, `data:<id>`). The snapshots are cached, immutable, and tagged with an `origin`. You can use them directly with React's `useSyncExternalStore`, MobX, Redux, or Zustand.
 - **Events for your page**:

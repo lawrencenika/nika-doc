@@ -78,7 +78,9 @@ export function ParcelSurvey() {
 ```
 </CodeGroup>
 
-## Print layouts in React <sup>new in 0.16.11</sup>
+## Print layouts in React
+
+<sup>new in 0.16.11</sup>
 
 `@nika-js/onlymap/react/cartograph` builds the same sheets from React maps. Each component renders the cartograph element with the same name: `<OmCartograph>`, `<OmFrame>`, `<OmText>`, `<OmLegend>`, `<OmLegendRow>`, `<OmScalebar>`, `<OmNorth>`, `<OmGraticule>`, `<OmShape>`, `<OmImage>`, `<OmSource>` and `<OmAtlas>`. Do not render the `om-*` elements from JSX yourself.
 
@@ -103,7 +105,9 @@ The attributes of each element become camelCase props, for example `overviewOf`,
 
 Furniture refers to a frame with `for="frame-id"`. The legend of a live frame derives its rows from the resolved symbology of the map. This includes classified breaks, raster ramps and flat colours <sup>0.10.5</sup>. So the map and the legend always agree. Static frames can use literal `<om-legend-row>` entries with `derived="false"`.
 
-### Colours by attribute <sup>new in 0.10.10</sup>
+### Colours by attribute
+
+<sup>new in 0.10.10</sup>
 
 A sheet has five themes (`theme="default|dark|sepia|blueprint|minimal"`). You can also set the look of each element on the element itself, next to the theme:
 
@@ -118,23 +122,31 @@ Each override writes the same `--om-carto-*` property that the theme sets, scope
 
 Use `overview-of="main"` on a second frame to draw the footprint of the main frame as a locator inset. Text supports sheet, frame and atlas tokens, for example `{{title}}`, `{{date}}`, `{{frame.main.scale}}` and `{{atlas.name}}`.
 
-### A live frame follows its map <sup>since 0.8.3</sup>
+### A live frame follows its map
+
+<sup>since 0.8.3</sup>
 
 A live frame georeferences what its map shows. You can pan, rotate or tilt the map in a frame. When the map settles, the north arrow, scale bar, graticule, locator inset and `{{frame.<id>.scale}}` all describe the view on screen. They do not describe the camera that was saved in the document.
 
 If you zoom out far, the world wraps inside the frame, as in any web map. The graticule labels each copy, and the scale bar measures its own row. The frame never limits or changes the camera. `max-pitch` and `min-zoom` on `<om-map>` are controls that an author sets, for example for a kiosk map. Nothing applies them for you.
 
-### Projected plates <sup>new in 0.10.0</sup>
+### Projected plates
+
+<sup>new in 0.10.0</sup>
 
 On this page, a plate is a sheet whose map uses a projected coordinate system. A live frame uses the projection of the map that it shows. If the `<om-map>` of the frame has `crs="EPSG:5070"`, you get a correctly projected plate, for example Albers, UTM or a national grid. The graticule, scale bar and north arrow are all placed through that plane.
 
 Set the projection on the **map**, not on the frame. See [Cartographic Maps](/onlymap/authoring#cartographic-maps) for what a projected map can and cannot carry.
 
-### Freeze a frame to vector <sup>new in 0.10.0</sup>
+### Freeze a frame to vector
+
+<sup>new in 0.10.0</sup>
 
 `frame.freeze({ format: "svg" })` changes a live frame into editable artwork in place. The artwork has real `<path>` outlines and real `<text>` labels, with relief and imagery as images below them. The frozen sheet opens with no JavaScript and still shows correctly. When you freeze a projected frame, it gets the CRS of the map.
 
-## Fallback sources <sup>new in 0.10.6</sup>
+## Fallback sources
+
+<sup>new in 0.10.6</sup>
 
 `src=` gives one place for the picture of a frame, and it assumes that this place works. Often this is true only in the app that wrote the sheet. For example, a relative path into the storage of an app fails when you open the file in a different place. Layers that an app-local protocol serves also fail.
 
@@ -248,7 +260,9 @@ In React, `sheet.current.exportAtlas({ dpi: 300 })` does the same. To render onl
 
 Pages render one after the other through one live map. They do not clone WebGL contexts, so large atlases do not fail at the context limit of the browser. The features of the layer must be in the document. An atlas cannot page over features that a tiled or server-backed layer has not loaded.
 
-### Turning the pages <sup>new in 0.10.9</sup>
+### Turning the pages
+
+<sup>new in 0.10.9</sup>
 
 A reader can page through an atlas anywhere the runtime runs: in a plain browser, in the preview of an embedding app, or in an exported file.
 
