@@ -197,7 +197,20 @@
 								"icon": "map",
 								"pages": [
 									"onlymap/overview",
-									"onlymap/authoring",
+									{
+										"group": "Authoring",
+										"root": "onlymap/authoring",
+										"pages": [
+											"onlymap/data-sources",
+											"onlymap/raster-imagery",
+											"onlymap/3d-models-and-terrain",
+											"onlymap/map-interactions",
+											"onlymap/drawing-and-editing",
+											"onlymap/routes-stories-and-video",
+											"onlymap/cartographic-styling",
+											"onlymap/react"
+										]
+									},
 									"onlymap/cartographs",
 									"onlymap/react-native",
 									"onlymap/remotion",

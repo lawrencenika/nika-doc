@@ -1,0 +1,338 @@
+---
+title: "Raster Imagery and Analysis"
+description: "Display georeferenced images and Zarr rasters, calculate band indices, and open STAC imagery from local, public, or authenticated sources."
+---
+
+## Georeferenced Image Overlays
+
+`type="ImageOverlay"` puts a geotagged drone photo on the map. It prepares the image and then shows it with deck.gl's `BitmapLayer`:
+
+1. The browser reads the JPEG's EXIF and DJI XMP data.
+2. The library calculates a WGS84 footprint that is aligned to the axes.
+3. It turns the pixels to match the camera yaw, and it corrects an upside-down roll.
+4. It shows the processed image at those bounds.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="survey-photo" type="ImageOverlay"
+          src="./DJI_0123.jpg" georeference="exif" opacity="0.8"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="survey-photo" type="ImageOverlay"
+         src="./DJI_0123.jpg" georeference="exif" opacity={0.8} />
+```
+
+</Tab>
+</Tabs>
+
+The JPEG must have GPS latitude and longitude, a positive `RelativeAltitude`, image dimensions, and gimbal yaw and pitch. Known DJI and Parrot cameras use a bundled sensor database. The focal length comes from EXIF, and the library never guesses it. For a camera that is not in the database, give the physical sensor size, and the focal length if EXIF does not have it:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="survey-photo" type="ImageOverlay"
+          src="./survey.jpg" georeference="exif"
+          sensor-width-mm="13.2" sensor-height-mm="8.8" focal-length-mm="8.8"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="survey-photo" type="ImageOverlay"
+         src="./survey.jpg" georeference="exif"
+         sensorWidthMm={13.2} sensorHeightMm={8.8} focalLengthMm={8.8} />
+```
+
+</Tab>
+</Tabs>
+
+The source uses `OmMap.configureData` for endpoints that need a login. `map.ready` waits until the image is ready. If an image fails, the library logs it and skips it. It does not show it in a wrong place.
+
+**Prepare once, show quickly.** For saved or shared maps, prepare a file once with `OmMap.resolveImageOverlay(file)` → `{ image, bounds, metadata }`. Upload the returned image, and store its bounds. With explicit `bounds`, the layer does not fetch anything or read EXIF:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="survey-photo" type="ImageOverlay"
+          src="./processed/0123.png" bounds="[103.841,1.286,103.845,1.290]"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="survey-photo" type="ImageOverlay"
+         src="./processed/0123.png" bounds={[103.841, 1.286, 103.845, 1.290]} />
+```
+
+</Tab>
+</Tabs>
+
+This is an estimate for visualization on flat ground: a pinhole camera, a center adjusted for pitch, and a box aligned to the axes. It is not orthorectification. The library does not model terrain relief, lens distortion, or a correct four-corner footprint. Large orthomosaics belong in a Cloud-Optimized GeoTIFF with `COGLayer`.
+
+## Zarr / GeoZarr Rasters
+
+`type="ZarrLayer"` shows chunked, N-dimensional array data on the GPU, for example climate and weather grids and datacubes. It uses `@developmentseed/deck.gl-zarr` and zarrita, and it loads the first time a page uses it. Styling (`min`, `max`, `colormap`, `nodata`) and the legend work as on a `COGLayer`. Zarr v2 stores open <sup>new in 0.16.11</sup>, consolidated or not. This includes grids stored longitude-first or south-up.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="temp" type="ZarrLayer"
+          src="https://example.com/store.zarr"
+          variable="temperature" select="time=0"
+          bounds="[-30, 25, 40, 72]" crs="EPSG:4326" spatial-dims="latitude longitude"
+          colormap="turbo" min="-35" max="40"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="temp" type="ZarrLayer"
+         src="https://example.com/store.zarr"
+         variable="temperature" select="time=0"
+         bounds={[-30, 25, 40, 72]} crs="EPSG:4326" spatialDims="latitude longitude"
+         colormap="turbo" rescaleMin={-35} rescaleMax={40} />
+```
+
+A raster's `min` and `max` can also be deck's own names, `rescaleMin` and `rescaleMax` (and `nodata` can be `nodataOverride`).
+
+</Tab>
+</Tabs>
+
+- `src` (necessary) is the URL of the `.zarr` store. As on a `COGLayer`, chunks stream through the layer's own reader. The library never reads them into rows.
+- `variable` is the array in the store to show.
+- `select` fixes every dimension that is not spatial: `"time=0"`, `"init_time=0, lead_time=0, ensemble_member=0"`. The library handles the two spatial dimensions. A 2-D array needs no `select`. A change to `select` takes a new slice without opening the store again. So you can animate a time axis by changing the attribute.
+- A store that follows **GeoZarr** gives its own georeference. A **plain Zarr** needs `bounds="[west,south,east,north]"`, `crs="EPSG:4326"`, and `spatial-dims="<yName> <xName>"` (the names of the two spatial dimensions).
+
+**External and remote stores.** `src` can be any absolute URL. A remote store needs no server setup: a static host (S3, GCS, a CDN, any object store) serves Zarr's chunk files as they are. The browser fetches the store directly, so the store must **allow CORS** (`Access-Control-Allow-Origin`). Since 0.16.3, a store **behind a login** works: every request for it has the headers, credentials or custom `fetch` that you give to `OmMap.configureData`. See [Rasters Behind a Login or Offline](#rasters-behind-a-login-or-offline). Also look at the chunking of the store. If a dataset has large chunks over its non-spatial dimensions (for example, every forecast step in one chunk), the layer decodes much more data than the one frame needs.
+
+**Pixel values** <sup>new in 0.16.6</sup>. A click, a hover or `pickAt` on a `ZarrLayer` gives the value that the store holds under the pointer, for the slice on the screen. This is the same as on a `COGLayer`, so `{{value}}` in an overlay or tooltip needs no extra setup.
+
+- A float64 or integer store gives its exact number.
+- A value counts as nodata when it is equal to the layer's `nodata` or is NaN. The store's own fill value (usually 0) does not count as missing, so name it with `nodata="…"`.
+- To keep the values, a Zarr layer keeps each loaded tile in memory, as a `COGLayer` does. `identify="off"` turns inspection off and keeps memory use as before.
+
+## Band Math on Rasters
+
+<sup>new in 0.16.0</sup>
+
+A `COGLayer` can calculate one value for each pixel from its bands on the GPU, for example a vegetation or water index. The result has a color and a legend, as a single band has. Use a preset with `index`, or write the formula with `expr`:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<!-- A preset: its window, colormap and legend title come with it. -->
+<om-layer id="ndvi" type="COGLayer" src="./sentinel2.tif"
+          band-names="blue,green,red,nir" band-scale="0.0001" band-offset="-0.1"
+          index="ndvi"></om-layer>
+
+<!-- Your own formula. -->
+<om-layer id="ndwi" type="COGLayer" src="./sentinel2.tif"
+          band-names="blue,green,red,nir" band-scale="0.0001" band-offset="-0.1"
+          expr="($green - $nir) / ($green + $nir)" min="-0.5" max="0.5" colormap="rdbu"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="ndvi" type="COGLayer" geotiff="./sentinel2.tif"
+         bandNames="blue,green,red,nir" bandScale={0.0001} bandOffset={-0.1}
+         index="ndvi" />
+
+<OmLayer id="ndwi" type="COGLayer" geotiff="./sentinel2.tif"
+         bandNames="blue,green,red,nir" bandScale={0.0001} bandOffset={-0.1}
+         expr="($green - $nir) / ($green + $nir)" rescaleMin={-0.5} rescaleMax={0.5} colormap="rdbu" />
+```
+
+</Tab>
+</Tabs>
+
+- **`index`** is `ndvi`, `ndwi`, `ndmi`, `nbr`, `ndsi`, `savi`, `evi` or `vari`. Each preset sets its window, colormap and legend title. A `min`, `max` or `colormap` that you write replaces the preset's value.
+- **`expr`** can use numbers, `+ - * /`, parentheses, `Math.abs/min/max/sqrt/pow/log/exp` and `clamp(x, lo, hi)`, over up to four bands. There are no comparisons or conditions: the colormap and the window make the classes. Without `min` and `max`, the window is the 2nd to 98th percentile of a coarse sample.
+- **Bands.** `$1`, `$2`, … (counted from 1) always work. `$name` needs `band-names`: the bands of the file in order, as STAC common names (`red`, `green`, `blue`, `nir`, `swir16`, `swir22`). The presets look up these names. Do not guess the band order of a sensor. For example, the near-infrared band of Sentinel-2 is B08, and that of Landsat 8/9 is band 5.
+- **`band-scale` / `band-offset`** convert raw values before the formula. Sentinel-2 L2A needs `band-scale="0.0001" band-offset="-0.1"`. Its files have no scale or offset, and without them NDVI is wrong but looks correct. If a file has its own scale and offset tags, the layer uses them.
+
+Pixels where the formula is not valid are transparent, for example where an input is nodata or NaN, or where the formula divides by zero. A change to the formula draws again from the tiles already in memory. A click on a pixel gives the calculated value as `{{value}}` <sup>0.16.0</sup>.
+
+Band math does not work together with `bands` (the formula selects its bands) or with `shading`. It reads one file, so an index from scenes with one file for each band is not available yet. The "Compute a vegetation index" example is a playground: type a formula, and the map draws again.
+
+## STAC Catalogs
+
+<sup>new in 0.16.1</sup>
+
+Set a layer's `data` to a [STAC](https://stacspec.org/) catalog, and the map draws the footprint of every item that the catalog links to. A click can open the image of an item. It works for a catalog that is not on the internet, for example on a laptop, a network drive or an office server.
+
+- **What `data` accepts.** A Catalog or a Collection (the layer follows sub-catalogs up to 16 levels deep), a single Item, an ItemCollection such as a saved search result, or a stac-geoparquet file. Nothing in the markup says "STAC": the file tells the library what it is.
+- **Field names with a colon.** `eo:cloud_cover` is also available as `$eo_cloud_cover` and `{{eo_cloud_cover}}`. `$collection` is the item's collection. The original names still work in `field="…"`. A layer saved after editing does not write the copies.
+
+- **Large catalogs** load 2,000 items at a time (change this with `max-features`), and the layer says when more items remain. It loads the collections in the current view first. A layer holds up to 20,000 items. For more, set `data` to one stac-geoparquet file.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map center="[-112.17, 36.2]" zoom="9" basemap="none">
+  <!-- Where a clicked item's image opens. A hidden COG layer may have no src yet. -->
+  <om-layer id="image" type="COGLayer" visible="false"></om-layer>
+
+  <!-- One footprint per item in the catalog. -->
+  <om-layer id="scenes" type="GeoJsonLayer" data="./stac/catalog.json" pickable
+            get-fill-color="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]"
+            get-line-color="[30, 60, 120]"></om-layer>
+
+  <om-behavior on="click" layer="scenes" action="show-stac-asset" target="image"></om-behavior>
+</om-map>
+```
+
+- **Opening an image.** `show-stac-asset` points the target `COGLayer` at the clicked item's overview or visual image. If there is none, it uses a `data` COG, and then any GeoTIFF. You can name an asset with `asset="red"`. The action copies the scale and offset that the item gives into `band-scale` and `band-offset`. [Band math](#band-math-on-rasters) on Sentinel-2 needs these values. The action never selects a JPEG 2000 file or an `s3://` link, because a browser cannot draw them. One undo takes the change back.
+
+Use the `load-more` action or `await map.loadMore("scenes")` for the next page.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer } from "@nika-js/onlymap/react";
+import { stacImage, type StacImage } from "@nika-js/onlymap";
+
+function Scenes() {
+  const [image, setImage] = useState<StacImage | null>(null);
+  return (
+    <OmMap center={[-112.17, 36.2]} zoom={9} style={{ height: "100vh" }}>
+      {image && <OmLayer id="image" type="COGLayer" {...image.layerProps} />}
+      <OmLayer id="scenes" type="GeoJsonLayer" data="./stac/catalog.json" pickable
+               getFillColor="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]"
+               getLineColor="[30, 60, 120]"
+               onClick={(s) => {
+                 const found = stacImage(s.object); // or stacImage(s.object, { asset: "red" })
+                 if ("error" in found) console.warn(found.error);
+                 else setImage(found);
+               }} />
+    </OmMap>
+  );
+}
+```
+
+`stacImage(selection.object)` <sup>new in 0.16.10</sup> returns the same image as `layerProps` (`{ geotiff, bandScale?, bandOffset? }`). Spread the whole object, so that a scene that gives no scale removes the scale of the previous scene. `stacImage` finds the item that was clicked, also when two collections use the same id. It returns `{ error }` when there is nothing that a browser can draw.
+
+Call `controller.loadMore("scenes")` for the next page.
+
+</Tab>
+</Tabs>
+
+**A STAC API search** <sup>new in 0.16.3</sup>. Put the search in the URL, and the layer draws the items that the API returns:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="scenes" type="GeoJsonLayer" pickable
+          data="https://stac.example.com/search?collections=sentinel-2-l2a&amp;bbox=-112.6,35.9,-111.7,36.5&amp;datetime=2025-07-01/2025-07-31&amp;limit=500"
+          get-fill-color="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="scenes" type="GeoJsonLayer" pickable
+         data="https://stac.example.com/search?collections=sentinel-2-l2a&bbox=-112.6,35.9,-111.7,36.5&datetime=2025-07-01/2025-07-31&limit=500"
+         getFillColor="$eo_cloud_cover > 30 ? [200, 80, 80, 60] : [60, 140, 220, 60]" />
+```
+
+</Tab>
+</Tabs>
+
+- The items of one collection work in the same way (`…/collections/<id>/items`).
+- The map follows the API's own "next" links until the layer holds `max-features` items. `load-more` loads the next page.
+- **Put `limit=` in the URL.** Many APIs send 10 items at a time if you do not ask for more.
+- The API's landing page draws nothing. A warning names the search address to use.
+- These are not supported: a search by POST, a CQL2 body, and an API that gives its next page only to a POST request.
+
+**Serving a catalog from your own computer.** The server must answer HTTP Range requests, because the map reads parts of a GeoTIFF in this way. `npx http-server --cors` does this. Python's built-in `http.server` does not. With it, any image over 1 MiB fails to open, but the catalog JSON still loads. Since 0.16.0, the error names this cause and the fix. The full guide is `docs/stac.md` in the package.
+
+## Rasters Behind a Login or Offline
+
+<sup>new in 0.16.3</sup>
+
+**Logins.** Shared data configuration covers authenticated COG byte-range requests and every request for a Zarr store. Use it to handle signing, a proxy, or a token refresh once.
+
+<Tabs>
+<Tab title="HTML">
+
+```js
+OmMap.configureData({
+  headers: (url) => (url.startsWith("https://tiles.example.com/") ? { Authorization: `Bearer ${token}` } : undefined),
+  fetch: (url, init) => fetch(url, init), // called for raster requests too; pass init through (it carries the Range header)
+});
+```
+
+</Tab>
+<Tab title="React">
+
+```js
+import { configureData } from "@nika-js/onlymap";
+
+configureData({
+  headers: (url) => (url.startsWith("https://tiles.example.com/") ? { Authorization: `Bearer ${token}` } : undefined),
+  fetch: (url, init) => fetch(url, init), // called for raster requests too; pass init through (it carries the Range header)
+});
+```
+
+</Tab>
+</Tabs>
+
+- The library sends a plain `headers` object only to rasters on the page's own origin. To send a header to another host, give `headers` as a function of the URL.
+- A raster request with a login does not follow a redirect, so a login never goes to another host.
+- Since 0.16.11, a custom `fetch` receives a text URL for COG requests, as for every other request <sup>new in 0.16.11</sup>.
+
+**Closed networks.** `OmMap.configureCrs({ online: false })` now also stops a `COGLayer` or a `ZarrLayer` from asking epsg.io for the coordinate system of its file. A raster opens with no request when its system is bundled (every UTM zone, British National Grid, SVY21 and the other national grids) or registered with `OmMap.registerCrs`. Rasters now also use registered definitions. Any other system gives an error that names the fix. The guide "Restricted and offline networks" (`docs/offline.md` in the package) lists every request that the library makes on its own, and the switch for each. These requests are telemetry, CRS lookups, and the Vega and web-ifc downloads.
+
+**Content Security Policy** <sup>new in 0.16.13</sup>. A `COGLayer` decodes its tiles in workers made from `blob:` URLs, so a page with a Content Security Policy needs `worker-src blob:`. The decoders use WebAssembly, which needs `script-src 'wasm-unsafe-eval'`. LERC-compressed files also need `connect-src data:`, because the LERC decoder is read from a `data:` URL inside the worker. Without it, LERC tiles fail and the layer reports it; other compressions still decode. These rules come from what the code requests; a page with a strict policy has not been tested.
+
+**Memory and request limits.** Each raster layer keeps the tiles that left the view, so the map shows them at once when you pan back. On a map with many rasters that overlap, set a limit for each layer:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="scene" type="COGLayer" src="./scene.tif"
+          max-cache-size="4" max-requests="8" identify="off"></om-layer>
+```
+
+- `max-cache-size` is a number of tiles.
+- `max-cache-bytes` is the same limit in bytes.
+- `max-requests` is how many tile requests can run at the same time (default 6).
+- `identify="off"` also removes the copy that the layer keeps for pixel inspection.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="scene" type="COGLayer" geotiff="./scene.tif"
+         maxCacheSize={4} maxRequests={8} identify="off" />
+```
+
+- `maxCacheSize` limits the number of tiles.
+- `maxCacheBytes` (or `maxCacheByteSize`) limits bytes.
+- `maxRequests` controls concurrent tile requests (default 6).
+- `identify="off"` removes the copy the layer keeps for pixel inspection.
+
+</Tab>
+</Tabs>
+
+Measured on 20 images that overlap: 236 MB by default, 82 MB with `max-cache-size="4"` and `identify="off"`.

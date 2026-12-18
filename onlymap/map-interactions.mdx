@@ -1,0 +1,309 @@
+---
+title: "Map Interactions"
+description: "Connect selections, filters, and overlays, share a timeline across layers, compare maps and imagery, and constrain the camera in OnlyMap JS."
+---
+
+## Interactions and State
+
+A map interaction can respond to a pick, run a named action, or update the application’s state. Camera, drawing, measurement, and story actions share the same payload contract.
+
+<Tabs>
+<Tab title="HTML">
+
+Every built-in action uses one payload contract, from every trigger: behaviors, widget `data-emit` buttons, `ctx.emit`, and story steps. The actions are:
+
+- popups: `show-overlay`, `hide-overlay`, `show-tooltip`, `hide-tooltip`
+- layers: `toggle-layer`, `set-layer-attribute` <sup>0.11.0</sup> (write any layer attribute at runtime, for example from a widget button), `expand-cluster` <sup>0.11.0</sup>, `highlight-feature`, `zoom-to-feature`, `filter-layer`, `reload-layer` <sup>0.14.0</sup>
+- the scene: `fly-to`, `set-basemap`, `set-lighting`, `set-terrain`, `set-clip-box`, `export-region-3d`, `set-time` <sup>0.16.8</sup>
+- measuring: `measure-mode`, `measure-units`, `measure-clear`, `measure-config`, `measure-flat-target-plane`
+- sessions, catalogs and pins: `save-session` <sup>0.16.0</sup>, `show-stac-asset` and `load-more` <sup>0.16.1</sup>, `add-annotation` <sup>0.16.2</sup>
+- `undo` and `redo`
+
+Add your own actions with `OmMap.registerAction`.
+
+A card with an image or a link (`<img src="{{photo}}">`) goes inside a `<template>` child of the `<om-overlay>` <sup>0.11.1</sup>. A template is inactive when the page loads, so the browser never requests the literal `{{photo}}`. Tokens stay blank until a pick fills them. Tooltips work in the same way.
+
+A tooltip that a click opens closes when the selection clears <sup>0.10.2</sup>: a click on an empty part of the map, or a pick that moves off every feature. A popup with its own `data-emit` controls keeps pointer events, and stays until the reader closes it. You do not need to set up `hide-tooltip` by hand.
+
+A popup that a click behavior opens with `show-overlay` stays open while the pointer moves <sup>0.11.8</sup>. Hovering over another feature does not move or close it. The next click moves it to that feature, or closes it on an empty part of the map. Before 0.11.8, this needed `selection-type="click"` on the `<om-overlay>`. That attribute still works, and it still wins.
+
+</Tab>
+<Tab title="React">
+
+Use event props such as `onClick` or `onHover` to store a selection. Pass it to `<OmOverlay>` to show a popup or tooltip. Set `anchorLayer` and `anchorFeatureId` to follow a feature <sup>0.16.11</sup>.
+
+`controller.emit()` runs the actions that do not change the document: camera actions, `pulse`, `trace`, the draw, edit and measure actions, `undo` and `redo`, `save-session`, `reload-layer`, `set-time`, `load-more`, `add-annotation`, the story actions, and your own registered actions. The actions that write attributes (`toggle-layer`, `show-overlay`, `fade`, `set-crs`, …) are not run. Each one shows a console warning that names what to use, usually a prop.
+
+Widget changes reach your app through callbacks. For example, set layer visibility from `onToggleLayer`, or use `onBasemapChange` and `onLightingChange` to update the scene props.
+
+`useOmHistory().record({ undo, redo })` adds your own changes to the map’s undo history. This is the same history used for drawing, layer edits, pins, clip-box drags, built-in widgets, Ctrl/Cmd+Z, and the undo-redo widget.
+
+</Tab>
+</Tabs>
+
+GPU filtering updates the map and widget statistics together. For an epoch-millisecond field, the filter widget can show readable dates.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="quakes" type="GeoJsonLayer" data="./quakes.geojson"
+          filter-field="time" filter-range="[1782889284760,1785480717910]"></om-layer>
+<om-widget type="filter" layer="quakes" field="time"
+           format="date" date-style="datetime" time-zone="UTC"></om-widget>
+```
+
+`format` is `number` (the default) or `date`. `date-style` and `time-zone` work as in `formatDate()`. On `<om-map>`, the manifest is the state, so you can undo all of this. Scene state (basemap, lighting, terrain) is attributes on `<om-map>`. So a story step can change it, and a scrub restores it exactly.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+function Quakes() {
+  const [range, setRange] = useState<[number, number]>([1782889284760, 1785480717910]);
+  return (
+    <OmMap style={{ height: "100vh" }}>
+      <OmLayer id="quakes" type="GeoJsonLayer" data="./quakes.geojson"
+               filterField="time" filterRange={range} />
+      <OmWidget type="filter" layer="quakes" field="time"
+                format="date" dateStyle="datetime" timeZone="UTC"
+                onFilterChange={(layerId, change) => { if (change.range) setRange(change.range); }} />
+    </OmMap>
+  );
+}
+```
+
+The filter is state that you pass to the layer (`filterRange`). `<OmWidget type="filter">` <sup>new in 0.16.11</sup> shows the same widget. When the reader moves it, `onFilterChange(layerId, { field, range?, categories? })` gives you the next value. You can also use a slider of your own.
+
+</Tab>
+</Tabs>
+
+A layer can filter on several fields at the same time:
+
+- `filter-fields` takes up to 4 numeric `{field, range}` dimensions as a JSON array.
+- `filter-category-fields` takes up to 4 lists of categories to keep, as `{field, categories}`.
+- A row must pass every active dimension of both kinds.
+- Put one `filter` widget for each field. The widget shows a range slider for a numeric field, and a checkbox list (with a count for each value) for a field of categories. Each widget moves only its own dimension.
+- `ctx.stats` and the built-in statistics use all active filters.
+
+For temporal playback, the `time-slider` widget animates a filter over a time field, so you do not scrub it by hand:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-widget type="time-slider" layer="quakes" field="time" duration="20s" loop
+           format="date" date-style="datetime" time-zone="UTC"></om-widget>
+```
+
+Use the `time-slider` widget with the target layer and field.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmWidget type="time-slider" layer="quakes" field="time" duration="20s" loop
+          format="date" dateStyle="datetime" timeZone="UTC"
+          onFilterChange={(layerId, change) => { if (change.range) setRange(change.range); }} />
+```
+
+The widget reports each step through `onFilterChange`. Pass the range to the layer's `filterRange`, as in the filter example above.
+
+</Tab>
+</Tabs>
+
+- Play moves the layer's filter from the minimum of the field to its maximum, over `duration` of real time.
+- By default, the rows build up. For a moving interval, use `window="86400000"` (in the units of the field, here one day in milliseconds).
+- It uses the usual `filter-layer` action. So `ctx.stats`, the statistics readouts and undo stay consistent with what the map shows.
+- A filter change from somewhere else (a story step, another widget, a script) moves the slider's thumb. The two do not fight.
+- `format`, `date-style` and `time-zone` label the current value, as on the `filter` widget.
+
+## One Clock for Several Layers
+
+<sup>new in 0.16.8</sup>
+
+A map has one current time. Every layer that says how it takes a time shows that time. Rows with timestamps, a series of dated COG scenes, the time dimension of a Zarr cube, and `{time}` tiles move together, from one slider or one line of code:
+
+- `times` is a comma list or `start/end/period`, which is the form that a WMS publishes.
+- A layer that steps shows its latest instant at or before the clock, and nothing before its first instant.
+- When a COG series steps, the scene on the screen stays until the next one has loaded.
+- A layer's own `time` has priority over the map's clock. So it fixes that one layer while the others play.
+- Since 0.16.9, a Zarr layer or tile layer with `times` and no map time shows its latest date.
+
+A stepped layer shows its latest instant at or before the shared clock. The slider can use a fixed step or the actual instants of the layers.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map center="[10.3, 49.7]" zoom="9" time="2024-06-01">
+  <!-- A dated series of COG files: the clock picks the scene. -->
+  <om-layer id="ndvi" type="COGLayer" src="./scenes/ndvi_{time}.tif"
+            times="2024-04-01, 2024-05-01, 2024-06-01, 2024-07-01"></om-layer>
+  <!-- Rows with a timestamp: only those at or before the clock draw. -->
+  <om-layer id="fires" type="ScatterplotLayer" data="./fires.json" time-field="detected"
+            get-position="[$lng, $lat]" color="#dc2626" radius-min-pixels="5"></om-layer>
+  <!-- One control for both. -->
+  <om-widget type="time-slider" position="bottom-left"></om-widget>
+</om-map>
+```
+
+| Layer | How it takes a time |
+|---|---|
+| Rows with a timestamp (any vector layer) | `time-field="detected"`; optional `time-window="P7D"` (only the last seven days) and `time-unit="s"` or `"year"` for numbers that are not epoch milliseconds |
+| COG series, files named by date | `src="…/ndvi_{time}.tif"` with `times="2024-01-01/2024-12-01/P1M"` |
+| COG series, any file names | `scenes='[{"time":"2024-04-01","src":"a.tif"}, …]'` |
+| Zarr cube | `times` — one instant per index — and optionally `time-dimension` |
+| `{time}` tiles | `data="…&TIME={time}…"`, optionally `times` |
+
+The `time-slider` widget with no `layer` controls the map's clock:
+
+- `layers="ndvi fires"` moves only those layers.
+- `step="P1D"` moves in regular steps.
+- `duration`, `loop` and the date `format` attributes work as before.
+- Its stops are the stepped layers' own instants, so every stop is a real scene.
+
+From script, use `map.time = "2024-06-01"`, `map.setTime(t)`, the `set-time` action, `map.getTimeline()` and the `om-time-change` event. On `<om-map>`, the clock is the `time` attribute, so undo, stories and a saved document follow it.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer, OmWidget, OmTimeSlider } from "@nika-js/onlymap/react";
+
+function Fires() {
+  const [time, setTime] = useState<string | null>("2024-06-01");
+  return (
+    <OmMap center={[10.3, 49.7]} zoom={9} style={{ height: "100vh" }}
+           time={time} onTimeChange={(next) => setTime(next)}>
+      <OmLayer id="ndvi" type="COGLayer" src="./scenes/ndvi_{time}.tif"
+               times="2024-04-01, 2024-05-01, 2024-06-01, 2024-07-01" />
+      <OmLayer id="fires" type="ScatterplotLayer" data="./fires.json" timeField="detected"
+               getPosition="[$lng, $lat]" color="#dc2626" radiusMinPixels={5} />
+      <OmWidget position="bottom-start">
+        <OmTimeSlider />
+      </OmWidget>
+    </OmMap>
+  );
+}
+```
+
+| Layer | React props |
+|---|---|
+| Timestamped vector rows | `timeField`, with optional `timeWindow` and `timeUnit` |
+| Dated COG files | `src="…/ndvi_{time}.tif"` with `times`, or a `scenes` array of `{ time, src }` |
+| Zarr cube | `times` with optional `timeDimension` |
+| Time-aware tiles | A `data` URL with `{time}`, optionally with `times` |
+
+`<OmMap time>` applies when its value changes. Keep it in state from `onTimeChange`, as above, or leave it out and let `<OmTimeSlider>` control the clock. `<OmWidget type="time-slider">` also works. `controller.setTime`, `getTime` and `getTimeline` are the imperative forms. The full reference is `docs/time.md` in the package.
+
+</Tab>
+</Tabs>
+
+## Comparing Layers and Maps
+
+**Swipe between two layers** <sup>new in 0.16.8</sup>. Drag a divider between two layers, such as before and after imagery or satellite images from two dates.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map center="[-112.15, 36.18]" zoom="11" swipe-position="0.5">
+  <om-layer id="y2020" type="COGLayer" src="./scene-2020.tif" swipe="left"></om-layer>
+  <om-layer id="y2024" type="COGLayer" src="./scene-2024.tif" swipe="right"></om-layer>
+</om-map>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+function BeforeAfter() {
+  const [position, setPosition] = useState(0.5);
+  return (
+    <OmMap center={[-112.15, 36.18]} zoom={11} style={{ height: "100vh" }}
+           swipePosition={position} onSwipe={(next) => setPosition(next)}>
+      <OmLayer id="y2020" type="COGLayer" geotiff="./scene-2020.tif" swipe="left" />
+      <OmLayer id="y2024" type="COGLayer" geotiff="./scene-2024.tif" swipe="right" />
+    </OmMap>
+  );
+}
+```
+
+</Tab>
+</Tabs>
+
+- A layer with no `swipe`, and the basemap, show on both sides.
+- The divider appears when a layer has a `swipe` value. The reader drags it with a mouse or a finger, or moves it with the arrow keys when it has focus. It never pans the map.
+- A move costs one redraw. Nothing is built or loaded again.
+- The cut is a straight vertical line on the screen at any pitch or bearing, with or without a basemap. A layer cannot be clicked where it is not drawn.
+- `swipe-position` (a fraction of the map's width, default 0.5), `map.setSwipePosition()`, `map.getSwipePosition()` and the `om-swipe-changed` event set and read the position.
+- Heatmap, hexagon and grid aggregation layers, and layers draped on terrain, are not split. Validation tells you.
+
+**Two maps that move together** <sup>new in 0.16.6</sup>. Link two cameras so the maps can be compared side by side.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map id="before" center="[103.82, 1.35]" zoom="12" basemap="positron">…</om-map>
+<om-map sync-camera="before" basemap="positron">…</om-map>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+function Compare() {
+  const [before, setBefore] = useState<MapController | null>(null);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", height: "100vh" }}>
+      <OmMap ref={setBefore} center={[103.82, 1.35]} zoom={12} basemap="positron">…</OmMap>
+      <OmMap syncCamera={before} basemap="positron">…</OmMap>
+    </div>
+  );
+}
+```
+
+Keep the first map's controller in state through a callback ref. A `useRef` object is still empty on the first render. `syncCameras(a, b, c)` links three or more maps, and returns a function that removes the link.
+
+</Tab>
+</Tabs>
+
+- When the reader moves one map, the other map moves to the same center, zoom, bearing and pitch, on every frame of the gesture.
+- The map with the attribute opens on the camera of the other map, so only one map needs `center` and `zoom`.
+- The maps can have different sizes, with or without basemaps. Each map keeps its own camera limits.
+- For three or more maps, chain the attribute.
+
+## Camera Limits
+
+- `min-zoom` <sup>0.8.3</sup> sets how far out the reader can zoom.
+- `max-pitch` <sup>0.8.1</sup> sets how far the reader can tilt.
+- `max-bounds` <sup>new in 0.16.6</sup> is a box that the center of the view cannot leave.
+- `double-click-zoom="false"` <sup>0.16.0</sup> stops zoom on a double-click, so your page can use the gesture.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map center="[103.85, 1.29]" zoom="12" min-zoom="10" max-pitch="45"
+        max-bounds="103.6,1.2,104.1,1.5" double-click-zoom="false">
+```
+
+Set the limits as attributes on `<om-map>`. You can change them after the map starts.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap center={[103.85, 1.29]} zoom={12} minZoom={10} maxPitch={45}
+       maxBounds={[103.6, 1.2, 104.1, 1.5]} doubleClickZoom={false}>
+```
+
+The props <sup>0.16.5–0.16.6</sup> apply live. Without JSX, use `controller.setMinZoom()`, `setMaxPitch()`, `setMaxBounds()` and `setDoubleClickZoom()`. `controller.ready` and `isReady()` tell you when the map is ready.
+
+</Tab>
+</Tabs>
+
+All of these limits apply live, and you can use them together. They work with and without a basemap. `max-bounds` also works on projected maps.

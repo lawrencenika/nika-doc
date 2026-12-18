@@ -1,0 +1,488 @@
+---
+title: "Drawing, Editing, and Sessions"
+description: "Draw and edit features, save sketches and sessions, export KML or Shapefiles, and add text pins and custom editing handles in OnlyMap JS."
+---
+
+## Drawing, Editing, and Saving
+
+<sup>new in 0.14.0</sup>
+
+### Drawing
+
+Draw a sketch and show its shapes on the map. Snapping adds new vertices to existing corners, edges, and midpoints, including corners of shapes already in the sketch <sup>0.16.7</sup>.
+
+- Lines and polygons finish on a double-click, a double-tap, Enter or the Finish button. Escape removes the shape that you are drawing.
+- Each shape is one undo step.
+- Vertex insertion on an edge is currently unavailable.
+
+<Tabs>
+<Tab title="HTML">
+
+The draw widget writes to a draw store, and a layer shows the store.
+
+```html HTML
+<om-map snap="vertex edge midpoint" double-click-zoom="false">
+  <om-layer id="sketch" type="GeoJsonLayer" data="draw:sketch"
+            get-fill-color="[80, 140, 255, 90]" get-line-color="[40, 90, 220]"
+            point-radius-min-pixels="6" line-width-min-pixels="3"
+            stroked filled pickable></om-layer>
+  <om-widget type="draw" target="sketch" position="top-left"
+             modes="point line polygon"></om-widget>
+</om-map>
+```
+
+- The widget's `edit` mode changes the shape of the features of `editable` layers ([Editing loaded features](#editing-loaded-features)).
+
+Two maps on one page that both use `draw:sketch` have two separate sketches <sup>0.14.0</sup>. Drawn features get ids that stay unique (`draw-` and 16 hex digits), so you can combine saved sketches. The draw widget's old `autosave="key"` was removed in 0.16.0. Use `<om-state storage="browser">` ([Sessions](#sessions)).
+
+</Tab>
+<Tab title="React">
+
+`<OmDraw>` <sup>new in 0.16.8</sup> holds the sketch:
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer, OmDraw, OmDrawToolbar, type DrawFeature } from "@nika-js/onlymap/react";
+
+function Sketch() {
+  const [features, setFeatures] = useState<readonly DrawFeature[]>([]);
+  return (
+    <OmMap snap="vertex edge midpoint" doubleClickZoom={false} style={{ height: "100vh" }}>
+      <OmLayer id="sketch" type="GeoJsonLayer" data="draw:sketch"
+               getFillColor="[80, 140, 255, 90]" getLineColor="[40, 90, 220]"
+               pointRadiusMinPixels={6} lineWidthMinPixels={3}
+               stroked filled pickable />
+      <OmDraw features={features} onChange={setFeatures} show={false} />
+      <OmDrawToolbar position="top-start" modes={["point", "line", "polygon"]} />
+    </OmMap>
+  );
+}
+```
+
+- `onChange` gives you the shapes as GeoJSON Features each time the reader draws, edits, deletes or undoes. To load a saved sketch, pass a different `features` array.
+- Without `show={false}`, `<OmDraw>` draws the shapes itself (`fillColor`, `lineColor`).
+- `<OmDrawToolbar>` takes `modes`, `position`, `exportFormats`, `exportName`, `save`, `history` and `labels`.
+- `useOmDraw()` gives the same state and controls for a toolbar of your own. `controller.draw` is the form without React.
+- While a tool is active, `<OmLayer onClick>` does not fire.
+- `target` on `<OmDraw>` and `<OmDrawToolbar>` names a sketch <sup>new in 0.16.11</sup>, as the draw widget's `target` does. So a map can have several sketches. The map has one active tool and one undo history.
+- `<OmDrawToolbar save>` <sup>new in 0.16.11</sup> adds the draw widget's Save button. It saves the sketch as GeoJSON through the browser's save dialog where the browser has one. While you edit an `editable` layer, it saves the layer's edits. Next to an `<OmSession>`, it saves the session.
+
+The toolbar's Edit mode changes features in an `editable` layer <sup>new in 0.16.11</sup>. On a React map with no `editable` layer, Edit mode works on the sketch itself: a click selects a shape, its handles move a vertex or the whole shape, and Delete removes it.
+
+</Tab>
+</Tabs>
+
+**Corner angles** <sup>new in 0.16.12</sup>. After the second vertex of a line or polygon, the draw widget and `<OmDrawToolbar>` show an Angle field. It follows the pointer and shows the smaller angle at the last vertex.
+
+- Press **Lock** to keep that angle, or type any angle from 0° to 180° and press Enter. **Unlock** lets you draw freely again.
+- Scroll over the field to adjust the angle and lock it in 1° steps. Hold Shift for 0.1° steps. The scroll does not zoom the map.
+- A snap to existing geometry takes priority over the lock.
+- While an angle is locked, Finish uses only the vertices that you placed.
+
+For a toolbar of your own, read the angle and set the lock:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<script type="module">
+  const map = document.querySelector("om-map");
+  map.addEventListener("om-draw-angle", (e) => {
+    const { target, active, degrees, locked } = e.detail;
+    readout.textContent = active && degrees != null
+      ? `${degrees.toFixed(1)}°${locked != null ? " (locked)" : ""}` : "";
+  });
+  lock90.onclick = () => map.emit("draw-angle-lock", { target: "sketch", degrees: 90 });
+  unlock.onclick = () => map.emit("draw-angle-lock", { target: "sketch", degrees: null });
+</script>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+import { useOmDraw } from "@nika-js/onlymap/react";
+
+function AngleControls() {
+  const { angle, setAngleLock } = useOmDraw("sketch");
+  if (!angle.active || angle.degrees == null) return null;
+  return (
+    <span>
+      {angle.degrees.toFixed(1)}°{angle.locked != null ? " (locked)" : ""}
+      <button onClick={() => setAngleLock(90)}>90°</button>
+      <button onClick={() => setAngleLock(null)}>Unlock</button>
+    </span>
+  );
+}
+```
+
+For a controller outside JSX, `controller.draw.angle`, `controller.draw.setAngleLock(degrees)` and `controller.draw.watchAngle(fn)` give you the same controls. Use `controller.drawFor(target)` for a named sketch.
+
+</Tab>
+</Tabs>
+
+### Editing loaded features
+
+These tools work on layers that load their features completely, including GeoJSON, Shapefile, KML, GPX, FlatGeobuf, and GeoParquet. In Edit mode a reader can:
+
+- click a feature to select it
+- drag a corner to change its shape
+- drag the shape to move it
+- press Delete to remove it
+- draw new features into the same layer with the Polygon, Line and Point tools, after Edit mode
+
+- Every change is one undo step. Heights stay. It works with or without a basemap, and on touch screens.
+
+- With `snap` on the map, edit drags also snap <sup>0.16.0</sup>. Hold Space to drag freely. Since 0.16.0, editing layers with hundreds of thousands of corners is about ten times faster.
+- Validation refuses `editable` on tiles, live streams, `refresh` polling, requests filled from the view, and `draw:` stores.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="parcels" type="GeoJsonLayer" data="https://bucket.example/parcels.geojson"
+          editable id-field="parcel_id"
+          get-fill-color="[30, 90, 220, 120]" stroked filled></om-layer>
+<om-widget type="draw" modes="edit polygon" position="top-left"></om-widget>
+<om-widget type="undo-redo" position="top-right"></om-widget>
+```
+
+Add `editable` to the layer and include `edit` in the draw widget’s `modes`.
+
+- The loaded file never changes. The edits are a list next to the rows, which you can read as `map.state.get("edits")`.
+- **`id-field`** <sup>0.16.0</sup> names the property that identifies each feature. A saved or reloaded edit then finds its feature by id. Without it, the library uses the features' own ids, or else a fingerprint. If the file changed the same feature since, the file wins and the edit is reported.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="parcels" type="GeoJsonLayer" data="https://bucket.example/parcels.geojson"
+         editable idField="parcel_id"
+         getFillColor="[30, 90, 220, 120]" stroked filled />
+<OmDrawToolbar modes={["edit", "polygon"]} position="top-left" />
+<OmWidget type="undo-redo" position="top-right" />
+```
+
+Set `editable` on `<OmLayer>` and include `"edit"` in `<OmDrawToolbar modes>`. The adapter supports two forms <sup>new in 0.16.11</sup>.
+
+- **Your state holds the data.** Add `onEdit={(next, change) => setFeatures(next)}` to the layer, and pass `next` back as `data`. `onEdit` runs once for each change: a drag when the reader releases it, a delete, an undo, a redo. `change` lists the features that were modified, added and removed, so you can send one feature to a server.
+- **The library holds the edits.** Leave out `onEdit`. The library then keeps the edits as `<om-layer editable>` does. `useOmEdit().saveEdits()` saves them through `OmMap.configureSave`.
+
+`useOmEdit()` gives `active`, `selected`, `dirty`, `canUndo`, `canRedo` and the controls `setActive`, `select`, `deleteSelected`, `undo`, `redo`, `saveEdits` and `reloadLayer`, for buttons of your own. Give the layer an `idField` when your app also changes the features itself. Undo then finds each feature by its id.
+
+</Tab>
+</Tabs>
+
+### Saving and reloading
+
+The Save button offers a GeoJSON copy or **Overwrite the original**. Overwriting calls the save handler you register. A successful save ends the undo history for those edits.
+
+<Tabs>
+<Tab title="HTML">
+
+```js
+OmMap.configureSave(async (req) => {
+  // req.kind === "layer": an edited layer (layerId, sourceUrl, sourceFormat, etag, features, toBlob)
+  // req.kind === "session": the session file (target, etag, session, toBlob) — see Sessions
+  const url = req.kind === "layer" ? `/api/layers/${req.layerId}` : req.target;
+  const res = await fetch(url, {
+    method: "PUT",
+    body: req.toBlob(),
+    headers: req.etag ? { "If-Match": req.etag } : {},
+  });
+  if (!res.ok) throw new Error(`upload failed: ${res.status}`); // throwing keeps the edits
+  return { etag: res.headers.get("etag") };
+});
+```
+
+- If the reader leaves the page with unsaved edits, the page asks first.
+- `await map.saveEdits({ layer?, mode? })` does the same from script.
+- `map.reloadLayer(id)` (or the `reload-layer` action) fetches the layer's file again, past the browser cache. It shows the new rows, and the camera, filters and styling stay the same. Since 0.16.0, it applies unsaved edits again and does not ask. `{ discardEdits: true }` removes them.
+- Since 0.16.0, a handler receives two kinds of request, so check `req.kind` first.
+
+</Tab>
+<Tab title="React">
+
+Import `configureSave` from `@nika-js/onlymap` and register the same handler. Check `req.kind` to distinguish a layer edit from a session save.
+
+```js
+import { configureSave } from "@nika-js/onlymap";
+
+configureSave(async (req) => {
+  // req.kind === "layer": an edited layer (layerId, sourceUrl, sourceFormat, etag, features, toBlob)
+  // req.kind === "session": the session file (target, etag, session, toBlob) — see Sessions
+  const url = req.kind === "layer" ? `/api/layers/${req.layerId}` : req.target;
+  const res = await fetch(url, {
+    method: "PUT",
+    body: req.toBlob(),
+    headers: req.etag ? { "If-Match": req.etag } : {},
+  });
+  if (!res.ok) throw new Error(`upload failed: ${res.status}`); // throwing keeps the edits
+  return { etag: res.headers.get("etag") };
+});
+```
+
+`useOmEdit().saveEdits()` and `controller.saveEdits()` call the handler. Use `controller.reloadLayer(id)` to fetch again. Pass `{ discardEdits: true }` to discard unsaved edits that the library holds.
+
+</Tab>
+</Tabs>
+
+### Exporting as KML or Shapefile
+
+<sup>new in 0.16.6</sup>
+
+GeoJSON export is built in. KML and Shapefile are optional drivers, so a page that never exports them never downloads their code. Register them once:
+
+```js
+import { OmMap } from "@nika-js/onlymap";
+import { kmlFormat, shapefileFormat } from "@nika-js/onlymap/export-formats"; // CDN: dist/export-formats.js
+OmMap.registerExportFormat(kmlFormat);
+OmMap.registerExportFormat(shapefileFormat);
+```
+
+<Tabs>
+<Tab title="HTML">
+
+- `<om-widget type="draw" export-formats="kml shapefile">` adds a button for each format.
+- The `draw-save` action takes `as: "kml"`.
+
+</Tab>
+<Tab title="React">
+
+Use `<OmDrawToolbar exportFormats={["geojson", "kml", "shapefile"]}>` for export buttons. Call `OmMap.exportFeatures()` to export features held in your React state.
+
+</Tab>
+</Tabs>
+
+- `OmMap.exportFeatures(features, "shapefile", { name: "plots" })` downloads any GeoJSON features that your code holds.
+- `OmMap.encodeFeatures(...)` returns the file and does not download it.
+
+A Shapefile download is a ZIP with one layer for each kind of geometry. The limits of the format apply: no heights, attribute names cut to 10 characters, and text cut at 254 bytes. KML has the shapes, heights and properties, but no styling. `OmMap.registerExportFormat({ name, extension, mime, encode })` adds any other format. Since 0.16.9, a failed export is reported in the map's errors and in the console.
+
+### Sessions
+
+A session restores the reader’s work when they reopen the page. Save it to a file or keep it in browser storage.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.13/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
+<om-map …>
+  <om-layer id="parcels" … editable id-field="parcel_id"></om-layer>
+  <om-widget type="draw" modes="edit polygon"></om-widget>
+  <om-state autosave></om-state>   <!-- site-plan.html → site-plan.state.json -->
+</om-map>
+```
+
+`<om-state>` keeps a reader's session in a file next to the page, and restores it when the page opens. The session has drawings, edits to `editable` layers, text pins, the camera, layer toggles and filters, and the position of each story. The HTML stays as you wrote it.
+
+- `autosave` saves the file 1.5 s after the last change (or set a delay, `autosave="3s"`). It writes through your `OmMap.configureSave` handler, as a `kind: "session"` request. `src="./sessions/today.json"` moves the file.
+- `storage="browser"` keeps the session in this browser. It needs no server and no handler, and it saves on its own.
+- The `save-session` action asks the reader to save next to the map or to save a copy.
+- A session saved before the data file changed still applies. Edits find their features by `id-field`, feature id or fingerprint. Where the file changed the same thing, the file wins, and a warning lists what was not restored.
+- With `<om-state>` on the map, the draw widget's Save button saves the session, and an Export button writes the sketch as GeoJSON.
+- From script: `map.state.get()`, `map.state.set(session)`, `await map.state.load()`, `await map.state.save()`. `map.state.register(part)` adds the state of your own widget to the session. `map.state.get("draw")` and `map.state.set("draw", saved)` <sup>0.14.0</sup> save and restore sketches in your own storage.
+- `map.state.load(url, { signal })` <sup>new in 0.16.11</sup> takes an `AbortSignal`, so you can cancel a load that you no longer need.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap style={{ height: "100vh" }}>
+  <OmLayer id="parcels" type="GeoJsonLayer" data="./parcels.geojson" editable idField="parcel_id" />
+  <OmDrawToolbar modes={["edit", "polygon"]} />
+  <OmSession autosave />   {/* a file next to the page, saved through configureSave */}
+</OmMap>
+```
+
+`<OmSession>` <sup>new in 0.16.11</sup> runs the same code as `<om-state>`, with the same `src`, `autosave` and `storage` props. `onLoad` and `onSave` tell you when it read or saved. `ref.current.save()` and `ref.current.load()` work for a Save button of your own. `controller.state` is the same object as `map.state`. On this front-end, the session holds:
+
+- the camera
+- the sketch, after the draw tools are used
+- the edits that the library holds for `editable` layers without `onEdit`
+- the text pins. A restore gives them to `<OmMap onPinsRestore={setPins}>`, so that you can put them back in your state.
+- story positions, and any parts that you `register`
+
+Your own state already holds layer visibility and filters, so the session does not save them.
+
+</Tab>
+</Tabs>
+
+## Text Pins
+
+<sup>new in 0.16.2</sup>
+
+A text pin is a short label with a dot on its point. A pin is drawn into the map. It shows in `snapshot()`, in the SVG export (as real text with its box), on printed and exported cartograph sheets, and in recorded video.
+
+- Pins work on projected (`crs=`) maps, but not on a globe.
+- A pin in a web font waits for the font. `whenSettled()` and `snapshot()` wait for it too (for up to 10 seconds), so recordings never show a different font.
+
+- Pins are notes, not data. For labels from data, use a `TextLayer`. Pins never count toward the free plan's layer limit.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map basemap="none" center="[103.851, 1.290]" zoom="16">
+  <om-pin id="gate" position="[103.8504, 1.2897]" text="Main gate"></om-pin>
+  <om-pin id="crane" position="[103.8521, 1.2903, 40]" text="Tower crane&#10;40 m"
+          size="9pt" color="#fff" background="#b42318" align="center-left"></om-pin>
+</om-map>
+```
+
+- **Style**: `size` (pixels, `pt` or `mm`, so it prints at a fixed size), `color`, `background` (or `none`), `border-color`, `font-family`, `font-weight`, `align`, `offset`, `marker` and `max-width`. A newline in `text` (`&#10;`) starts a new line, and long lines wrap. `visible-zoom-range` hides a pin when you zoom out.
+- On terrain, a pin stands on the ground, upright and always on top. `position="[lng, lat, 40]"` lifts it 40 m.
+
+- **Readers add pins** with the draw widget's Text mode, `modes="text"` (or `"edit text"`):
+  1. Click the map.
+  2. Type the text.
+  3. Press Enter. A pin goes there.
+
+  Readers drag a pin to move it, double-click it or press Enter to change its text, and press Delete to remove it. "Add here" places a pin at the center of the map. Each change is one undo step. Readers can change only pins marked `editable`. The pins that they add are `editable`. By default, these pins hide when you zoom out three levels past where they were placed. Screen readers can read every pin.
+- `ctx.emit("add-annotation", { position: [lng, lat], text: "Check drainage" })` adds an editable pin from your own code. With `<om-state>`, a reader's pins come back with the session.
+
+`OmMap.snapshotAnnotations(html)` lists the pins of a page with their text, line breaks, style and any problems, for tests.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmPin, type AnnotationDescriptor } from "@nika-js/onlymap/react";
+
+function SitePlan() {
+  const [pins] = useState<AnnotationDescriptor[]>([
+    { id: "gate", position: [103.8504, 1.2897], text: "Main gate" },
+    { id: "crane", position: [103.8521, 1.2903, 40], text: "Tower crane\n40 m",
+      size: "9pt", color: "#fff", background: "#b42318", align: "center-left" },
+  ]);
+  return (
+    <OmMap center={[103.851, 1.290]} zoom={16} style={{ height: "100vh" }}>
+      {pins.map((p) => <OmPin key={p.id} {...p} />)}
+    </OmMap>
+  );
+}
+```
+
+`<OmPin>` <sup>new in 0.16.11</sup> is the pin component. Its props are the element's attributes in camelCase. It is *controlled*, as an input is: your state says where each pin is and what it says. With `editable` and an `id`, the reader can change the pin, and each change comes back to you:
+
+```tsx
+const [pins, setPins] = useState<AnnotationDescriptor[]>([
+  { id: "gate", position: [103.85, 1.29], text: "Main gate", editable: true },
+]);
+
+<OmMap center={[103.85, 1.29]} zoom={16} onPinAdd={(pin) => setPins((all) => [...all, pin])}>
+  {pins.map((p) => (
+    <OmPin key={p.id} {...p}
+      onChange={(next) => setPins((all) => all.map((q) => (q.id === next.id ? next : q)))}
+      onDelete={() => setPins((all) => all.filter((q) => q.id !== p.id))} />
+  ))}
+  <OmDrawToolbar modes={["text", "edit"]} />
+</OmMap>
+```
+
+- `<OmDrawToolbar modes={[…, "text"]}>` adds the Text tool. A new pin goes to `<OmMap onPinAdd>`, with a new `id` and `editable: true`.
+- `onChange(next, change)` gets the pin after a move or an edit. `onDelete(pin, change)` tells you that the reader removed it.
+- A change shows at once. If your state does not take it, the pin goes back half a second later, as a controlled input does. So update your state in the callback itself, not after a request.
+- Undo reports the opposite change through the same callbacks. For example, an undone delete calls `onPinAdd`.
+- Without JSX, use `controller.setAnnotations(list)` and `controller.watchAnnotationChanges(fn)`.
+
+</Tab>
+</Tabs>
+
+## Your Own Edit Tools
+
+<sup>new in 0.16.0</sup>
+
+The draw widget draws shapes and changes them. For anything else that a reader must drag (a height, a rotation, a radius, a marker along a line), put a handle on the map and say what a drag does:
+
+- `at` is `[lng, lat]`, `[lng, lat, height]`, or a function. The function runs again after every drag frame, so a handle follows its data.
+- `axis` is `"ground"` (the default, which follows the map's `snap`), `"up"`, or a direction `[east, north, up]`. `step` is in metres.
+- `target` is a feature of an `editable` layer. The map shows the result of `drag` / `onDrag` live, in the layer's own styling. On release, it becomes one undo step. Escape puts it back. Calculate from `e.start`, not `e.feature`, so the result does not depend on how many frames the drag took.
+- Handles are real buttons. Tab goes to them, the arrow keys move them one `step`, and they work with touch.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map id="map" center="[13.4, 52.47]" zoom="17" pitch="50" double-click-zoom="false">
+  <om-layer id="buildings" type="GeoJsonLayer" data="./footprints.geojson" editable pickable
+            extruded filled get-elevation="$height" get-fill-color="[236, 196, 120]"></om-layer>
+</om-map>
+<script type="module">
+  const map = document.getElementById("map");
+  await map.ready;
+  const centre = (f) => { const r = f.geometry.coordinates[0].slice(0, -1); return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length]; };
+  map.addEventListener("om-map-point", (e) => {
+    if (e.detail.kind !== "click" || !e.detail.coordinate) return;
+    const pick = map.pickAt(map.project(e.detail.coordinate), { layers: ["buildings"] });
+    map.handles.clear("tool");
+    if (!pick) return;
+    map.handles.add({
+      group: "tool", target: pick, axis: "up", step: 3,
+      at: ({ feature }) => [...centre(feature), feature.properties.height],
+      look: { color: "#ffb020", label: ({ feature }) => `${feature.properties.height} m` },
+      drag: ({ start, value }) => ({ ...start, properties: { ...start.properties, height: Math.max(3, start.properties.height + value) } }),
+    });
+  });
+</script>
+```
+
+Call `map.handles.add()` from a script or an HTML widget to attach a handle.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer, OmHandle } from "@nika-js/onlymap/react";
+
+const centre = (f: any): [number, number] => {
+  const r: [number, number][] = f.geometry.coordinates[0].slice(0, -1);
+  return [r.reduce((s, p) => s + p[0], 0) / r.length, r.reduce((s, p) => s + p[1], 0) / r.length];
+};
+
+function RaiseBuildings() {
+  const [selected, setSelected] = useState<number | null>(null);
+  return (
+    <OmMap center={[13.4, 52.47]} zoom={17} pitch={50} doubleClickZoom={false} style={{ height: "100vh" }}>
+      <OmLayer id="buildings" type="GeoJsonLayer" data="./footprints.geojson" editable pickable
+               extruded filled getElevation="$height" getFillColor="[236, 196, 120]"
+               onClick={(s) => setSelected(s.index ?? null)} />
+      {selected !== null && (
+        <OmHandle
+          target={{ layer: "buildings", index: selected }} axis="up" step={3}
+          at={({ feature }) => (feature ? [...centre(feature), Number(feature.properties?.height)] : null)}
+          look={{ color: "#ffb020", label: ({ feature }) => `${feature?.properties?.height} m` }}
+          onDrag={({ start, value }) => start && ({ ...start, properties: { ...start.properties, height: Math.max(3, Number(start.properties?.height) + value) } })}
+        />
+      )}
+    </OmMap>
+  );
+}
+```
+
+- `<OmHandle>` <sup>new in 0.16.4</sup> also works as a controlled input without a `target`. `at` says where the handle is, and `onDrag` says where the reader dragged it. Your own state moves it, usually the same state that feeds an `<OmLayer>`. Escape calls `onCancel`, where you restore your state from `e.startPosition`:
+
+  ```tsx
+  const [centre, setCentre] = useState<[number, number]>([103.82, 1.35]);
+  const site = useMemo(() => [{ at: centre }], [centre]);
+
+  <OmMap center={[103.82, 1.35]} zoom={14} style={{ height: "100vh" }}>
+    <OmLayer id="site" type="ScatterplotLayer" data={site} getPosition={(d: { at: [number, number] }) => d.at} getRadius={400} />
+    <OmHandle
+      at={centre}
+      name="Move the site"
+      onDrag={(e) => setCentre([e.position[0], e.position[1]])}
+      onCancel={(e) => setCentre([e.startPosition[0], e.startPosition[1]])}
+    />
+  </OmMap>
+  ```
+
+- `target` with a feature returned from `onDrag`, the preview and the undo step work as on `<om-map>` <sup>new in 0.16.11</sup>. A layer with `onEdit` receives the result. Without JSX, use `controller.handles.add({ at, drag })`.
+
+</Tab>
+</Tabs>
+
+The "Build your own edit tools" example builds four tools in this way.

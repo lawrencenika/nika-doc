@@ -1,0 +1,318 @@
+---
+title: "Data Sources and Layers"
+description: "Load files, tiles, and web map services in OnlyMap JS. Cluster overlapping points and control when features appear as readers zoom in and out."
+---
+
+## Data Sources
+
+OnlyMap JS detects file formats from the source. Both modes support files, services, and streaming data.
+
+<Tabs>
+<Tab title="HTML">
+
+| Source | Manifest |
+|---|---|
+| JSON / GeoJSON | `data="./points.json"` |
+| Inline rows | `<script type="application/json">` child |
+| CSV / TSV | `data="./quakes.csv"` — parsed to typed columns |
+| Apache Arrow / GeoArrow | `data="./big.arrow"` — points stay columnar; zstd IPC supported |
+| Shapefile | `data="./countries.shp"` — `.dbf` attributes joined automatically |
+| KML | `data="./tour.kml"` |
+| GPX | `data="./hike.gpx"` — waypoints/tracks/routes → features tagged `_gpxKind`; `#waypoints`/`#tracks`/`#routes` selects one part |
+| FlatGeobuf | `data="./cities.fgb"` — cloud-native binary vector, whole-file decode |
+| GeoParquet | `data="./data.parquet"` (or `.geoparquet`) — cloud-native columnar vector; all-Point files stay columnar, lines/polygons → features; needs `geo` metadata; a file in a local grid is converted <sup>0.12.0</sup> |
+| CityJSON / CityJSONSeq | `data="./tile.city.json"` (or `.city.jsonl`, streamed) — 3D city models. See [CityJSON 3D City Models](/onlymap/3d-models-and-terrain#cityjson-3d-city-models) |
+| WebSocket stream | `data="wss://feed" key="id" flush="250ms"` — upsert-by-key live entities |
+| Polled REST snapshot | `data="/api/fleet.json" refresh="5s"` |
+| XYZ / vector tiles | `<om-layer type="TileLayer" data="…/{z}/{x}/{y}.png">`, or `type="MVTLayer"` for vector tiles |
+| WMS | a raster `TileLayer` whose GetMap request carries `{bbox-epsg-3857}`, `{width}` and `{height}` <sup>0.13.3</sup> — see [Web Map Services](#web-map-services) |
+| WMTS on a national grid | `{TileMatrix}/{TileRow}/{TileCol}` plus `tile-matrix-set` <sup>0.13.4</sup> |
+| PMTiles | `data="./tiles.pmtiles"` on an `MVTLayer` (vector) or `TileLayer` (raster) <sup>0.13.4</sup> |
+| WFS / OGC API Features / ArcGIS FeatureServer | `data="…/items?bbox={bbox-crs84}&f=json"` on a `GeoJsonLayer` — loads the features in view <sup>0.13.4</sup> |
+| STAC catalog <sup>0.16.1</sup> | `data="./stac/catalog.json"` on a `GeoJsonLayer` — one footprint per item; also an Item, an ItemCollection or a stac-geoparquet file; see [STAC Catalogs](/onlymap/raster-imagery#stac-catalogs) |
+| STAC API item search <sup>0.16.3</sup> | `data="…/search?collections=…&bbox=…&limit=500"` (or `…/collections/<id>/items`) on a `GeoJsonLayer` — a page at a time |
+| Drawing store | `data="draw:sketch"` + `<om-widget type="draw" target="sketch">` |
+| GeoTIFF / COG raster | `<om-layer type="COGLayer" src="./dem.tif" min="0" max="1900" colormap="viridis">` — band math with `index` or `expr` <sup>0.16.0</sup>; a dated series with `scenes` or `times` <sup>0.16.8</sup> |
+| Zarr / GeoZarr raster | `<om-layer type="ZarrLayer" src="./x.zarr" variable="temp" select="time=0" colormap="viridis" min="…" max="…">` — chunked N-D arrays. See [Zarr / GeoZarr Rasters](/onlymap/raster-imagery#zarr-/-geozarr-rasters) |
+| Drone JPEG image | `<om-layer type="ImageOverlay" src="./DJI_0123.jpg" georeference="exif">` — georeferenced photo overlay. See [Georeferenced Image Overlays](/onlymap/raster-imagery#georeferenced-image-overlays) |
+
+`data` is always an address, never the rows themselves. `data='[{…}]'` draws nothing, and the validator reports it as an error <sup>0.11.9</sup>. Put inline rows in a `<script type="application/json">` child. If a `data` address does not load, the map's validation panel and diagnostics report it until it loads <sup>0.11.9</sup>. Causes are, for example, a typo, a missing file or a blocked request.
+
+A file in a national grid or another local coordinate system goes to the correct place <sup>0.12.0</sup>. See [Data in a local grid](/onlymap/cartographic-styling#data-in-a-local-grid).
+
+You can add your own formats and stream decoders with `OmMap.registerFormat` and `OmMap.registerSource`. For an endpoint that needs a login, use `OmMap.configureData({ headers, credentials, fetch })`. Do not put credentials in the markup. Since 0.16.3, the same login also goes with `COGLayer` and `ZarrLayer` requests. See [Rasters Behind a Login or Offline](/onlymap/raster-imagery#rasters-behind-a-login-or-offline).
+
+A raster does not use the `data` attribute. The layer's own reader streams a GeoTIFF as tiles, with HTTP Range requests on a Cloud-Optimized GeoTIFF. It does not read the raster into rows, so you use `src`.
+
+- Set `min` and `max` for float or 16-bit data. The default stretch is 0–255.
+- A source with one band takes a bundled `colormap` (`viridis`, `terrain`, `rdbu`, …).
+- A source with 3 or more bands shows as RGB, with no attributes.
+- A new stretch or a new colormap is a GPU uniform update, so the tiles are not fetched again.
+- The legend shows the colormap ramp automatically.
+
+</Tab>
+<Tab title="React">
+
+Pass a URL or a stable array of inline rows to `<OmLayer data>`. Memoize an inline array when its contents are unchanged.
+
+| Source | React props |
+|---|---|
+| GeoJSON, CSV, Arrow, Parquet, FlatGeobuf, Shapefile, KML, GPX, CityJSON, or STAC | `data="./path/to/file"` on the appropriate layer type. Use coordinate accessors for tabular rows. |
+| Tile services and archives | `data` with a tile URL or PMTiles archive on `TileLayer` or `MVTLayer` |
+| WebSocket or polling | `data`, with `streamKey` and `flush` for keyed updates or `refresh` for polling |
+| View-dependent features | A `data` URL on `GeoJsonLayer` with an extent token such as `{bbox-crs84}` |
+| Drawing store | `<OmLayer data="draw:sketch">` with a matching `target` on `<OmDraw>` and `<OmDrawToolbar>` |
+| GeoTIFF and COG | `src` or `geotiff` on `COGLayer` |
+| Zarr or a georeferenced image | `src` on `ZarrLayer` or `ImageOverlay` |
+
+A `COGLayer` takes its file as `src` or as deck's own prop name, `geotiff`. Where deck uses a different name from the attribute, both names work: `min`/`max` or `rescaleMin`/`rescaleMax`, `nodata` or `nodataOverride`, `maxCacheBytes` or `maxCacheByteSize`. If you give both, deck's name wins.
+
+To set request headers, credentials, or custom fetching, use `configureData` from `@nika-js/onlymap`. See [authenticated rasters](/onlymap/raster-imagery#rasters-behind-a-login-or-offline).
+
+</Tab>
+</Tabs>
+
+## Web Map Services
+
+<sup>new in 0.13.3</sup>
+
+A WMS draws an area that you ask for. A raster `TileLayer` asks the WMS once for each tile, so the images arrive and are cached as in any tile pyramid. Write the GetMap request as the service documents it. Put tokens where the values of each tile go:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="modis" type="TileLayer" tile-size="512" max-zoom="8"
+          data="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&amp;VERSION=1.3.0&amp;REQUEST=GetMap&amp;LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&amp;STYLES=&amp;FORMAT=image/jpeg&amp;CRS=EPSG:3857&amp;TIME={time}&amp;WIDTH={width}&amp;HEIGHT={height}&amp;BBOX={bbox-epsg-3857}"
+          time="2026-07-14"></om-layer>
+<om-widget type="time-slider" layer="modis" times="2026-07-14/2026-07-20/P1D" duration="10s" loop></om-widget>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="modis" type="TileLayer" tileSize={512} maxZoom={8}
+         data="https://gibs.earthdata.nasa.gov/wms/epsg3857/best/wms.cgi?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&TIME={time}&WIDTH={width}&HEIGHT={height}&BBOX={bbox-epsg-3857}"
+         time="2026-07-14" times="2026-07-14/2026-07-20/P1D" />
+<OmWidget position="bottom-start">
+  <OmTimeSlider layers={["modis"]} duration={10000} loop />
+</OmWidget>
+```
+
+Set dates on the layer as `times`, and `<OmTimeSlider>` steps through them (see [One Clock for Several Layers](/onlymap/map-interactions#one-clock-for-several-layers)). `<OmWidget type="time-slider">` also works. Use a plain `&` in the JSX string.
+
+</Tab>
+</Tabs>
+
+| Token | Filled with |
+|---|---|
+| `{bbox-epsg-3857}` | the tile's Web Mercator extent, `minx,miny,maxx,maxy` in metres |
+| `{bbox-epsg-XXXX}` <sup>0.13.4</sup> | the box around the tile in that CRS, in the axis order that the request version expects (latitude first for `EPSG:4326` under WMS 1.3.0); the image is warped onto the tile, so a service with no Web Mercator works |
+| `{width}` / `{height}` | the layer's `tile-size` |
+| `{time}` <sup>0.13.4</sup> | the layer's `time` attribute — a WMS-T `TIME=`. The `times` mode of the `time-slider` widget steps through a comma list or a capabilities-style `start/end/period`, with play and scrub; tiles reload in place |
+| `{s}` <sup>0.13.4</sup> | one of `subdomains` (default `a,b,c`), as Leaflet writes it |
+| `{quadkey}` | a Bing-style tile key |
+
+WMS tiles work on Web Mercator maps, on projected maps, and in cartograph frames. The library reads any tile address that does not ask for a vector format as imagery. So addresses with no file extension (an ArcGIS cache's `…/MapServer/tile/{z}/{y}/{x}`) and TMS `{-y}` rows also load <sup>0.13.4</sup>.
+
+**WMTS on a national grid** <sup>new in 0.13.4</sup>. Many mapping agencies publish tiles only on their own grid: swisstopo on LV95, PDOK on RD New, MML on TM35FIN, AdV on UTM. Give the tile address with `{TileMatrix}`, `{TileRow}` and `{TileCol}`, and give the grid as `tile-matrix-set`:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="swiss" type="TileLayer" tile-size="256" time="current"
+          data="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/{Time}/2056/{TileMatrix}/{TileCol}/{TileRow}.jpeg"
+          tile-matrix-set='{"crs": "EPSG:2056", "origin": [2420000, 1350000], "extent": [2420000, 1030000, 2900000, 1350000], "tileSize": 256,
+                            "resolutions": [4000, 3750, 3500, 3250, 3000, 2750, 2500, 2250, 2000, 1750, 1500, 1250, 1000, 750, 650, 500, 250, 100, 50, 20, 10, 5, 2.5, 2, 1.5, 1, 0.5]}'></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="swiss" type="TileLayer" tileSize={256} time="current"
+         data="https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/{Time}/2056/{TileMatrix}/{TileCol}/{TileRow}.jpeg"
+         tileMatrixSet={{ crs: "EPSG:2056", origin: [2420000, 1350000], extent: [2420000, 1030000, 2900000, 1350000], tileSize: 256,
+                          resolutions: [4000, 3750, 3500, 3250, 3000, 2750, 2500, 2250, 2000, 1750, 1500, 1250, 1000, 750, 650, 500, 250, 100, 50, 20, 10, 5, 2.5, 2, 1.5, 1, 0.5] }} />
+```
+
+</Tab>
+</Tabs>
+
+`tile-matrix-set` takes this short form. It also takes the `TileMatrixSet` exactly as the service's GetCapabilities gives it (QGIS gives it as JSON), or an OGC tile matrix set. The layer uses the level nearest to the resolution of the view, and it warps each tile onto the map, Web Mercator or projected.
+
+**PMTiles** <sup>new in 0.13.4</sup>. `data="./tiles.pmtiles"` (or `pmtiles://https://…`) reads a tile archive in a single file with HTTP Range requests. Use an `MVTLayer` for vector tiles and a `TileLayer` for raster tiles. The layer uses the archive's own zoom range, so deeper zooms enlarge the deepest tiles. The layer reads gzip-compressed archives. It does not read brotli or zstd.
+
+**Live features from WFS, OGC API Features and ArcGIS FeatureServer** <sup>new in 0.13.4</sup>. Put an extent token in the `data` of a `GeoJsonLayer`. The layer then loads the features in view, and loads again when the view stops at a new place:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="roads" type="GeoJsonLayer"
+          data="https://example.com/ogcapi/collections/roads/items?bbox={bbox-crs84}&amp;f=json"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="roads" type="GeoJsonLayer"
+         data="https://example.com/ogcapi/collections/roads/items?bbox={bbox-crs84}&f=json" />
+```
+
+</Tab>
+</Tabs>
+
+- `{bbox-crs84}` puts longitude first (OGC API, and ArcGIS `geometry=` with `inSR=4326`). `{bbox-epsg-4326}` puts latitude first, as WFS 2.0 needs.
+- The layer follows WFS `STARTINDEX`, OGC API `next` links and ArcGIS `resultOffset` paging, up to `max-features` (default 10,000). It reports features past that limit and does not draw them.
+- Responses must be GeoJSON.
+
+**Vector tiles in their publisher's style** <sup>new in 0.13.4</sup>. `vector-style="…/style.json"` on an `MVTLayer` draws the tiles with the fill, line, circle, extrusion and symbol layers of that MapLibre style: its colors, widths, filters, zoom rules and labels. `vector-style-source` selects the source when the style has more than one. This works on Web Mercator maps only.
+
+**Tile request errors.** The map leaves failed tiles empty and draws the rest. It reports each cause once per layer, including CORS failures, HTTP errors, and WMS error messages. The payload is `{ layerId, severity, cause, status?, host, message, fix }` <sup>0.13.4</sup>.
+
+<Tabs>
+<Tab title="HTML">
+
+Listen for `om-layer-error` on the map and read `event.detail`.
+
+</Tab>
+<Tab title="React">
+
+Pass an `onLayerError` callback to `<OmMap>`. It receives the error details.
+
+</Tab>
+</Tabs>
+
+Some servers send no CORS headers, but their tiles load as plain images. The map still shows these tiles, under the map <sup>0.13.4</sup>. `cors-fallback="off"` leaves those tiles empty. Validation names any tile token that the map cannot fill <sup>0.13.3</sup>.
+
+## Clustering Overlapping Points
+
+<sup>new in 0.11.0</sup>
+
+When the reader zooms out, thousands of points can stack on each other. Clustering turns them into count bubbles that split as the reader zooms in. It is one attribute on the layer, not a different layer type. The layer keeps its id, its data, its colors and sizes for the single points, its popups and its actions:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="plants" type="ScatterplotLayer" data="./plants.csv"
+          get-position="[$lon, $lat]" color="#2563eb" radius="4" radius-units="pixels"
+          cluster="true" cluster-properties="sum:capacity_mw,mode:fuel"
+          get-cluster-fill-color="$mode_fuel == 'Hydro' ? '#0ea5e9' : '#64748b'"
+          pickable></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="plants" type="ScatterplotLayer" data="./plants.csv"
+         getPosition="[$lon, $lat]" color="#2563eb" radius={4} radiusUnits="pixels"
+         cluster clusterProperties="sum:capacity_mw,mode:fuel"
+         getClusterFillColor="$mode_fuel == 'Hydro' ? '#0ea5e9' : '#64748b'"
+         pickable />
+```
+
+</Tab>
+</Tabs>
+
+`cluster="true"` works on `ScatterplotLayer`, `IconLayer` and `GeoJsonLayer`. On a `GeoJsonLayer` it works on Point features only: lines and polygons give a structured error. `cluster-radius` (screen pixels, 50), `cluster-max-zoom` (16) and `cluster-min-points` (2) use the names that MapLibre users already know.
+
+**Bubbles can show more than a count.** `cluster-properties="op:field,…"` adds values to every bubble, next to `$count`. The operations are `sum`, `min`, `max`, `mean`, `mode` (the most common value) and `first` <sup>0.11.1</sup>. `first` is the value of the earliest member in data order, of any type, for example a URL or a name. The values are named `$sum_capacity_mw`, `$mode_fuel`, `$first_photo`, and so on. Style the bubbles with `get-cluster-radius`, `get-cluster-fill-color`, `get-cluster-line-color` and `get-cluster-label`, in the same expression language as the rest of the map.
+
+**A bubble can show an image** <sup>new in 0.11.1</sup>. `get-cluster-icon="$first_photo"` draws the image as a round thumbnail, cut to the bubble, with a ring in the bubble's color. In this example it is the photo of the first place in the cluster. A name in place of a URL draws a symbol from `cluster-icon-atlas` / `cluster-icon-mapping` (or from the atlas of an `IconLayer`). Images must come from the same origin or have CORS headers, as for any image that a map draws. A bubble whose image is still loading, or did not load, stays a plain circle.
+
+**The count as a badge** <sup>new in 0.11.2</sup>. `cluster-label-position="top-right"` (or any edge or corner) moves the number to the edge of the bubble, off a photo. `cluster-label-background="#111827"` draws a pill shape behind it. `cluster-label-color` and `cluster-label-size` set its color and size. `cluster-label="false"` hides it. The default does not change: centered, white, with a thin dark outline.
+
+**Sizes that stay meaningful at every zoom.** Every bubble also has `$count_max` and `$<aggregate>_max`: the largest value among all clusters at the *current* zoom. Divide by them, and a ramp stays meaningful for a continent and for a county. The default radius, `scale($count / $count_max, sqrt, [12, 36], domain=[0, 1])`, keeps the largest bubble at 36 px at every zoom. The domains of `scale()` are fixed values, so this is how you get a ramp that changes with the zoom.
+
+**Picks.** A click on a bubble flies smoothly to the zoom where the bubble splits. `cluster-click="none"` turns this off, and the `expand-cluster` action does it by hand. A bubble pick has `cluster: true`, `cluster_id`, `count` and the aggregates, so `{{count}}` works in overlays.
+
+Use separate popup content for points and bubbles. A bubble’s pick has `cluster: true`.
+
+<Tabs>
+<Tab title="HTML">
+
+Give points and bubbles their own cards with `pick="point"` and `pick="cluster"` on `<om-behavior>`. A template cannot branch, so one shared card would open half empty for bubbles.
+
+```html HTML
+<om-behavior on="click" layer="plants" pick="point"   action="show-overlay" target="detail"></om-behavior>
+<om-behavior on="hover" layer="plants" pick="cluster" action="show-tooltip" template="#bubble-tip"></om-behavior>
+```
+
+`map.clusterLeaves(layerId, clusterId)` returns the rows inside a bubble. The legend adds a bubble row under a clustered layer. A widget button can turn clustering on and off at runtime with `set-layer-attribute` (`{ layer, name: "cluster", value: "true" | "false" }`). `ctx.layers[i].cluster` gives the current state.
+
+</Tab>
+<Tab title="React">
+
+Read the pick in `<OmLayer onClick>` or `onHover`. The selection tells you whether to show a point or a cluster.
+
+```tsx React
+import { useState } from "react";
+import { OmMap, OmLayer, OmOverlay, type Selection } from "@nika-js/onlymap/react";
+
+type Card = { at: [number, number]; row: { name?: string; count?: number; cluster?: boolean } };
+const card = (s: Selection | null): Card | null =>
+  s?.coordinate ? { at: [s.coordinate[0], s.coordinate[1]], row: s.object as Card["row"] } : null;
+
+function Plants() {
+  const [detail, setDetail] = useState<Card | null>(null);   // a clicked point
+  const [bubble, setBubble] = useState<Card | null>(null);   // a hovered bubble
+  return (
+    <OmMap style={{ height: "100vh" }}>
+      <OmLayer id="plants" type="ScatterplotLayer" data="./plants.csv" getPosition="[$lon, $lat]" cluster pickable
+               onClick={(s) => { const c = card(s); if (c && !c.row.cluster) setDetail(c); }}
+               onHover={(s) => { const c = card(s); setBubble(c?.row.cluster ? c : null); }} />
+      {detail && <OmOverlay anchor={detail.at}>{detail.row.name}</OmOverlay>}
+      {bubble && <OmOverlay anchor={bubble.at} interactive={false}>{bubble.row.count} plants</OmOverlay>}
+    </OmMap>
+  );
+}
+```
+
+`controller.clusterLeaves(layerId, clusterId)` returns the rows in a bubble. Set the `cluster` prop from your state to toggle clustering.
+
+</Tab>
+</Tabs>
+
+**Bubbles when zoomed out, icons when zoomed in**: use two layers over the same file with `visible-zoom-range`s that do not overlap. Put the clustered layer on `[0, 12]` with `cluster-max-zoom="11"`, and an `IconLayer` on `[12, 24]`. Clustering does not apply on a projected (`crs=`) sheet. There, the layer shows without clusters, with a warning.
+
+## Features That Appear by Zoom
+
+<sup>new in 0.13.5</sup>
+
+`min-zoom-field="minzoom"` hides each row until the map zooms in to the row's own value. For example, capitals show from the start, towns at 8, and villages only when you zoom in close:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="places" type="TextLayer" data="./places.geojson"
+          get-position="$geometry.coordinates" get-text="$properties.name"
+          min-zoom-field="minzoom"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="places" type="TextLayer" data="./places.geojson"
+         getPosition="$geometry.coordinates" getText="$properties.name"
+         minZoomField="minzoom" />
+```
+
+Set `minZoomField` in JSX or on the `MapController` layer descriptor.
+
+</Tab>
+</Tabs>
+
+- A row with no value always shows.
+- The GPU compares the value with the exact zoom, so features appear smoothly while you zoom. The library writes nothing to the document, the undo history or a save.
+- It works together with `visible`, `visible-zoom-range` and every `filter-*`. A hidden feature cannot be picked.
+- It changes only what shows. It is not a data filter: the `filter` widget and `ctx.stats` still count every row.
+- It uses one of the layer's four GPU filter slots, so a layer that uses it can have at most three `filter-fields`.
+- It does not apply to tiled layers, aggregation layers, or a layer with `cluster="true"`.

@@ -1,0 +1,411 @@
+---
+title: "Cartographic Styling and Export"
+description: "Set map projections, relief, labels, legends, and print finishes in OnlyMap JS, then export the map as an image or editable vector."
+---
+
+## Cartographic Maps
+
+A map for print, such as an atlas plate, a poster or a regional reference sheet, needs different defaults from a map that the reader pans. A plate is one printed map sheet. Everything below is a layer or an attribute on the map itself, so the frame of a sheet gets all of it.
+
+### A real projection
+
+<sup>new in 0.10.0</sup>
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map crs="EPSG:5070" basemap="none" reference-scale="1:6500000"
+        center="[-96, 38]" zoom="3.2">
+```
+
+Choose a projection with the `crs` attribute. To switch it live, set the attribute or use the `set-crs` action. Pass `{ crs: "mercator" }` to return to Mercator.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap crs="EPSG:5070" referenceScale="1:6500000" center={[-96, 38]} zoom={3.2}>
+```
+
+Set the `crs` prop or call `controller.setCrs()` to change the projection. Leave out `basemap` for a map without one.
+
+</Tab>
+</Tabs>
+
+`crs` draws the whole map in the plane of that projection. Parallels curve, an equal-area map is really equal-area, and a national-grid sheet is drawn in its own grid. It is not stretched from Web Mercator. Albers (`EPSG:5070`), the UTM zones, British National Grid, Swiss LV95, Lambert 93 and RD New are built in. For other projections, give a `+proj=` string to `OmMap.registerCrs()`. The camera that you write **stays geographic**: `center` is longitude and latitude, and `zoom` does not change. So stories and `seek()` still work.
+
+A projected map cannot have the items below. Each one is a validation error with a fix. The map does not ignore it silently.
+
+| Limit | Why | Instead |
+|---|---|---|
+| A MapLibre basemap — except `positron`, `liberty` and `bright` <sup>0.13.0</sup> | a second renderer with its own Mercator camera | one of those three presets, or `basemap="none"` plus an image `TileLayer` for imagery <sup>0.12.0</sup> |
+| Terrain or 3D tile layers (`TerrainLayer`, `Tile3DLayer`), or a `.pbf` `TileLayer` | deck indexes their tiles from a Mercator view | image tiles, relief and `MVTLayer` <sup>0.13.0</sup> work; use `MVTLayer` for vector tiles |
+| `terrain` | the 3D surface and its tiles are Mercator throughout | drop it, or stay Mercator |
+| A clip box (`clip-box-min` / `clip-box-max`) | its corners are placed with Mercator arithmetic | drop it, or stay Mercator |
+| `pitch` / `bearing` | the projected view is planimetric | rotate the *frame* in the sheet |
+| H3 / S2 / geohash / quadkey layers | deck builds their geometry from a token, inside the layer | convert the cells to polygons |
+
+**`crs` is live** <sup>new in 0.13.0</sup>. Changing it reprojects every layer in place while the camera stays where it was. A story step can change the projection, and undo restores it. If a CRS cannot resolve, the map reports it and keeps the current one.
+
+**The GPU draws most national grids** <sup>new in 0.13.0</sup>. The graphics card projects each vertex for Transverse Mercator (British National Grid, NZTM, SVY21, every UTM zone), Albers (CONUS, Australia), Lambert Conformal Conic (Lambert-93) and Lambert Azimuthal Equal Area (LAEA Europe). The result is within a quarter of a pixel of proj4. So a projected map pans as fast as a Web Mercator map. The CPU still draws other projections, for example the Swiss and Dutch oblique grids. `OmMap.configureCrs({ gpuProjection: false })` turns the GPU path off. `renderInfo()` <sup>new in 0.16.11</sup> tells you if the GPU or the CPU reprojects each layer.
+
+**Vector tiles and a vector basemap** <sup>new in 0.13.0</sup>. `MVTLayer` works with every `crs`. The library cuts each tile at its edge, projects it and triangulates it off the main thread. `basemap="positron"`, `"liberty"` or `"bright"` draws OpenFreeMap's vector tiles in the projection, in the colors of the preset: land, water, parks, buildings, roads, rail and boundaries. There are no labels yet. The map credits the source automatically.
+
+**A geographic `crs` gives a warning, not an error** <sup>0.13.0</sup>. `EPSG:4326`, NAD83, ETRS89 or a `+proj=longlat` definition draws as plate carrée: one scale in degrees on both axes, as QGIS or ArcGIS draw a layout that is not projected. The warning names the longitude stretch at the latitude of your center.
+
+**Imagery works** on a projected map <sup>new in 0.12.0</sup>. The library warps an image `TileLayer` (`…/{z}/{x}/{y}.png`, `.jpg`, `.webp`) tile by tile into the projection. The tiles land within a pixel of the correct place, so a projected map can have a satellite or OpenStreetMap background:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map crs="EPSG:27700" basemap="none" center="[-2.5, 54.5]" zoom="5">
+  <om-layer id="base" type="TileLayer" tile-size="256" max-zoom="14"
+            data="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"></om-layer>
+  <om-widget type="attribution" text="Sentinel-2 cloudless by EOX IT Services GmbH"></om-widget>
+</om-map>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap crs="EPSG:27700" center={[-2.5, 54.5]} zoom={5} style={{ height: "100vh" }}>
+  <OmLayer id="base" type="TileLayer" tileSize={256} maxZoom={14}
+           data="https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg" />
+  <OmWidget type="attribution" text="Sentinel-2 cloudless by EOX IT Services GmbH" />
+</OmMap>
+```
+
+</Tab>
+</Tabs>
+
+`basemap="satellite"` on a projected map is still an error, because the map never changes a basemap for you. The fix is the imagery written as this layer. You must credit the tiles that you name in a layer. The map credits only the basemaps that it selects.
+
+**Relief works** on a projected map, by both ways below. `sun-datum="sheet"` keeps the light the same across the whole plate, as printed relief atlases do. Across a map of the United States, true north turns by 34°. Light that turned with it would look like a printing fault. `sun-datum="geographic"` follows true north.
+
+Set a reference scale to convert millimetre sizes, such as transform tolerances and buffer widths, to ground units. Without a reference scale, using `mm` gives a validation error.
+
+<Tabs>
+<Tab title="HTML">
+
+Use `reference-scale="1:6500000"` on the map.
+
+</Tab>
+<Tab title="React">
+
+Set `referenceScale="1:6500000"` on `<OmMap>` <sup>new in 0.16.11</sup>. The map reads it on mount.
+
+</Tab>
+</Tabs>
+
+### Data in a local grid
+
+<sup>new in 0.12.0</sup>
+
+Data with eastings and northings (British National Grid, SVY21, State Plane, a UTM zone) converts to longitude and latitude when it loads, on any map. A file that names its own coordinate system needs nothing. The library reads and applies a shapefile's `.prj`, a FlatGeobuf or GeoParquet header, or a legacy GeoJSON `crs` member. If the file does not name its system, declare it on the layer. This also overrides the file:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="sites" type="ScatterplotLayer" data="./sites.csv" crs="EPSG:27700"
+          get-position="[$easting, $northing]"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="sites" type="ScatterplotLayer" data="./sites.csv" crs="EPSG:27700"
+         getPosition="[$easting, $northing]" />
+```
+
+</Tab>
+</Tabs>
+
+- The common national grids and every UTM zone are built in.
+- The library looks up any other EPSG code once at epsg.io. `OmMap.configureCrs({ online: false })` turns that off.
+- If coordinates are too large to be degrees, and no system is named anywhere, the map's diagnostics report them. The map does not draw them in the ocean.
+- Datum shifts are the standard seven-parameter ones, correct to a few metres.
+
+### A globe
+
+<sup>new in 0.12.0 · preview</sup>
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map projection="globe" basemap="satellite" center="[-20, 30]" zoom="1.6">
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap projection="globe" basemap="satellite" center={[-20, 30]} zoom={1.6}>
+```
+
+</Tab>
+</Tabs>
+
+When you zoom out, the Earth is a sphere that you can turn. When you zoom in, it becomes the usual flat map. You write layers, data and `center`/`zoom` as for a flat map.
+
+- It needs a basemap, because MapLibre draws the sphere.
+- It switches live. Set or remove the attribute, or use the `set-projection` action. A basemap switch keeps the globe.
+- An `<om-overlay>` on the far side of the planet hides. A click in the space around the globe gives no coordinate.
+- A globe is always seen straight on and north-up: there is no `pitch` or `bearing`.
+- Text, icon and popup-badge layers, arcs, heatmap-style aggregation layers and terrain cannot draw on a globe yet. Each one is a validation error with a fix. Put labels in `<om-overlay>` elements, and routes in a `PathLayer` through points along the route.
+- A globe cannot be in a cartograph frame, and you cannot use it together with `crs`.
+
+### Shaded relief
+
+<sup>new in 0.9.1</sup>
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="relief" type="HillshadeLayer" src="terrarium" sun-azimuth="315 45" z-factor="2"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="relief" type="HillshadeLayer" src="terrarium" sunAzimuth="315 45" zFactor={2} />
+```
+
+</Tab>
+</Tabs>
+
+Relief is a **layer**, not `terrain=`. It draws shaded terrain on a flat map at any angle, and it sits under your data in document order. `snapshot()` captures it, and a print finish changes it. `src="terrarium"` uses global elevation tiles that need no key. You must still write the attribute. You can also shade the elevation raster that you already have: `shading="hillshade"` on a `COGLayer` or `ZarrLayer` turns your own DEM into relief that shows *through* its `colormap`. So a hypsometric map with shaded terrain is one layer.
+
+The sun is a list. `sun-azimuth="315 45 135"` mixes light from several directions. This is the difference between flat web-map shading with one light and the Swiss-style relief of a printed atlas. `sun-weight`, `sun-elevation` and `z-factor` adjust it, and all of them apply at once. Tile edges are seamless, and relief keeps its true shape at every latitude. A high-resolution export gets really sharper relief, not an enlarged screen image.
+
+The validator tells you two things:
+
+- A terrain source in a lossy image format makes heights that look correct but are wrong. The validator shows this once.
+- `identify="off"` does not free the memory of a raster while `shading="hillshade"` is set, because seamless relief needs the neighboring pixels.
+
+<Note>
+On a sheet, put the relief **under** a land color that is partly transparent, for example `get-fill-color="[226,206,166,88]"`, with alpha at about 80–90. Do not use an opaque one. Under alpha 255, the library still calculates the relief and it still costs render time, but the reader sees none of it. This is the most common cause of a plate that looks flat.
+</Note>
+
+### Geometry that your data does not contain
+
+<sup>new in 0.10.0</sup>
+
+`<om-transform>` inside a layer changes its geometry when the data loads:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="coast" type="GeoJsonLayer" data="./land.geojson" get-fill-color="[0,0,0,0]"
+          get-line-color="[72,56,40,120]">
+  <om-transform type="buffer" distance="0.9mm" repeat="5" fade></om-transform>
+</om-layer>
+```
+
+Add one `<om-transform>` child per operation on the layer.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="coast" type="GeoJsonLayer" data="./land.geojson" getFillColor="[0,0,0,0]"
+         getLineColor="[72,56,40,120]"
+         transforms={[{ type: "buffer", params: { distance: "0.9mm", repeat: "5", fade: "" } }]} />
+```
+
+Pass `transforms` to the layer <sup>0.16.11</sup>. Each entry is `{ type, params }`, with the parameter values as text.
+
+</Tab>
+</Tabs>
+
+- `simplify tolerance="0.15mm"` removes detail from a dense coastline, down to what the scale can print.
+- `smooth iterations="1"` does one Chaikin pass. It removes the look of a chain of straight segments, which marks a map as a web map.
+- `dot-density` scatters points, for example for a population figure.
+- `buffer` draws bands around a shape. With `repeat` and `fade`, it makes the engraved shoreline bands of old charts. Five bands cost the same as one, and they cannot cross. It is **decoration**, not a measurement. For a setback that someone will act on, use PostGIS.
+- `contour src="terrarium" bounds="[w,s,e,n]" interval="100m"` makes real contour lines from a DEM. This is not deck's `ContourLayer`, which contours the density of points. You must *declare* its extent, because a transform runs once when the data loads, not for each camera position. Each line has `elevation` and `index` (true on every fifth line; draw those lines heavier).
+
+Millimetre values need a reference scale on the map. Ground units (`50m`) never need it. `buffer` works on polygons only. `simplify` and `smooth` work on lines and polygons. Points pass through without change, and the validator tells you.
+
+### Labels that follow the line they name
+
+<sup>new in 0.10.0</sup>
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="rivers" type="TextOnPathLayer" data="./rivers.geojson"
+          get-text="$name" get-path="d.geometry.coordinates"
+          letter-spacing="1.5" font-family="serif"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="rivers" type="TextOnPathLayer" data="./rivers.geojson"
+         getText="$name" getPath="d.geometry.coordinates"
+         letterSpacing={1.5} fontFamily="serif" />
+```
+
+</Tab>
+</Tabs>
+
+This is the oldest label convention, and no other web-map library has it: the name of a river is written along the river. Both accessors are necessary.
+
+- **On GeoJSON, `get-path` is `d.geometry.coordinates`.** A `$field` compiles to `properties.<field>`. So `get-path="$geometry"` gives the layer an object, and every label disappears with no message. Since 0.10.3, this is a validation error. `$path` is correct only for flat rows that have the coordinate list themselves.
+- The name reads the correct way in any direction of the line.
+- A name that is too long for its line is left out. It is not compressed.
+- Since 0.10.5, a label moves to the straightest part of the line that it fits on (`placement="auto"`, the default). `start`, `middle` and `end` fix its place.
+- `max-angle` sets how much a name can bend between two letters next to each other (45°, the value that MapLibre uses).
+- `orientation="chord"` puts the whole name in a straight line along the part of the line that it covers. Use it for data that is too jagged to follow.
+- `letter-spacing` spaces out the letters of a name. This is the convention for rivers and mountain ranges.
+- Add `pickable` to make labels clickable <sup>0.11.6</sup>. A click gives the feature that the label names, so a `{{name}}` popup shows the fields of that river.
+
+### Editable vector export
+
+<sup>new in 0.10.0</sup>
+
+- Polygons and paths become `<path>`. Labels become real `<text>`, after a fixed pass that removes overlaps. A curved label becomes one `<textPath>`. You can open the result in Illustrator.
+- Relief, imagery and 3D come out as `<image>` bands. Raster layers next to each other merge into one band. A vector layer between them keeps them apart.
+- A map with an `<om-effect>` print finish exports as a single raster band at `effectDpi` (default 600), because the finish changes the whole frame. Tell the user this before they make a sheet that uses both.
+- In a cartograph, `frame.freeze({ format: "svg" })` does the same to a frame in place.
+- Since 0.16.2, exported `TextLayer` labels match the screen: their background box, line breaks and wrapping, font weight and rotation. [Text pins](/onlymap/drawing-and-editing#text-pins) export as real text with their box.
+
+<Tabs>
+<Tab title="HTML">
+
+```js
+const svg = await map.snapshot({ format: "svg" });          // SVG text
+const file = await map.snapshot({ format: "svg", as: "blob" });
+```
+
+</Tab>
+<Tab title="React">
+
+```js
+const svg = await ref.current.snapshot({ format: "svg" });
+```
+
+</Tab>
+</Tabs>
+
+## Print Finishes
+
+<sup>new in 0.9.0</sup>
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map basemap="none">
+  <om-effect preset="vintage"></om-effect>
+  …
+</om-map>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap effects={[{ preset: "vintage" }]}>
+  …
+</OmMap>
+```
+
+</Tab>
+</Tabs>
+
+`<om-effect>` changes the rendered frame: warm paper and ink, a pressed edge, paper texture, a soft vignette. There are seven looks: `vintage`, `engraved`, `night`, `blueprint`, `riso`, `newsprint` and `muted` (which only calms a busy sheet, with no texture). The presets expect that the map under them has a style that suits them.
+
+Every look is made of named operations that you can also write yourself. They apply in document order: `tint`, `levels`, `saturation`, `posterize`, `vignette`, `grain`, `edges`, `blur`, `sharpen`, `halftone`.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-effect op="grain" amount="0.07" size="0.12mm"></om-effect>
+```
+
+To start from a preset, add the setting to override on the same effect.
+
+- An `<om-effect>` with an inline `<script type="application/json">` shader module goes to deck.gl without change. So the document can do anything that deck's own `PostProcessEffect` can do.
+
+`set-effect` changes the finish live from a behavior or a widget button. It writes the document, so undo and redo see the change. `<om-widget type="effects">` <sup>0.9.1</sup> lists every preset and Off. It holds no state of its own, so a hand edit or an undo also moves the radio button.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap effects={[{ op: "grain", amount: 0.07, size: "0.12mm" }]}>
+```
+
+Override a preset parameter as `"<op>-<param>"`, for example `[{ preset: "riso", "grain-amount": 0.4 }]`. Use `{ module, uniforms }` to provide a shader module.
+
+Use `<OmWidget type="effects" onEffectsChange={setEffects}>` <sup>new in 0.16.11</sup> to get the next effects list and pass it back to `<OmMap effects>`.
+
+</Tab>
+</Tabs>
+
+- Sizes are **millimetres**. So the grain and ink on a 600 dpi export are the same physical texture that you set on screen, not four times finer.
+
+<Note>
+An effect changes deck's own frame. A MapLibre basemap is drawn under that frame, so the effect changes the data layers and not the basemap. The validator says so, with the fix: `basemap="none"`. Since 0.9.1, transparent areas stay transparent. The `newsprint` screen has a size that reads well on screen. Make `halftone-cell` smaller again when you export at 300 dpi.
+</Note>
+
+## Legends That Read the Styling
+
+The legend widget makes each entry from the real symbology of the layer. Write the standard expression shapes, and the legend describes itself:
+
+- `scale($f, sequential|diverging, […], domain=[a,b])` → a gradient ramp with labels at the ends of the domain.
+- `scale($f, threshold, […], domain=[b1, b2])` → separate class rows (`< b1`, `b1 – b2`, `≥ b2`).
+- `classify-by="mag" classify-scale="jenks"` → the same class rows, with the boundaries that the classification calculated from the data.
+- `$type == 'a' ? '#c1' : $type == 'b' ? '#c2' : '#fallback'` → a palette of categories with an "other" row.
+- A `COGLayer` with `colormap` and `min`/`max` → the colormap ramp over the stretch window.
+
+A flat color (`get-fill-color="[226,206,166,92]"`, a hex value, `rgb()`) shows as that color <sup>0.10.5</sup>. The legend reads colors in the order that the eye sees them: a transparent fill gives way to the stroke. For anything else, the legend shows the layer's single `color` swatch. The legend updates live when the styling changes. When an agent writes a new color expression, the legend and the map change in the same frame.
+
+<Tabs>
+<Tab title="HTML">
+
+Use `<om-widget type="legend"></om-widget>` to add the legend. Set each layer’s `label` and `color` for its name and fallback swatch.
+
+</Tab>
+<Tab title="React">
+
+Add `<OmWidget type="legend" />` <sup>new in 0.16.11</sup>. It reads `label`, `color` and the styling from your `<OmLayer>`s. Since 0.16.11, it also shows raster legends and flat-color swatches. A function accessor has no expression for the legend to read, so give that layer a `color`.
+
+</Tab>
+</Tabs>
+
+## Exports
+
+A snapshot returns a PNG data URL by default. Pass `{ type: "blob" }` to get a Blob.
+
+- It captures the basemap and the WebGL canvas together, at device pixels.
+- It does not capture DOM widgets or overlays. It does capture [text pins](/onlymap/drawing-and-editing#text-pins) <sup>0.16.2</sup>, because the map draws them.
+- Your export pipeline must show the provider attribution itself.
+- `{ format: "svg" }` returns editable vector. See [Editable vector export](#editable-vector-export).
+
+<Tabs>
+<Tab title="HTML">
+
+Call `await map.snapshot()` from script.
+
+`map.hasDrawableContent()` <sup>0.10.6</sup> tells you whether the map drew anything at all: a basemap, rows on any layer, or a tile template. A host uses it to tell "finished loading" from "finished loading, and there is nothing there". `whenSettled()` resolves in both cases, on purpose.
+
+</Tab>
+<Tab title="React">
+
+Call `await ref.current.snapshot()` on the React controller. Use `whenSettled()` to wait for rendering or `renderInfo()` <sup>0.16.11</sup> for the controller’s render diagnostics.
+
+</Tab>
+</Tabs>

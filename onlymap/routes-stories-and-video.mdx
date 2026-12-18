@@ -1,0 +1,191 @@
+---
+title: "Routes, Stories, and Video"
+description: "Display routes and live tracks, build travel-map animations, and drive or record map stories and 3D flybys for video in OnlyMap JS."
+---
+
+## Routes and Live Tracking
+
+`<om-layer type="Route">` draws a styled route from A to B: casing, a colored line, and origin and destination markers. `<om-layer type="Tracking">` shows one moving entity that glides between position updates. Both turn into ordinary deck.gl layers, so `pickable`, `opacity` and the other layer attributes work as usual.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<!-- You already have the path: resolves instantly, no network -->
+<om-layer id="trip" type="Route" follow="fit-route"
+          geometry='{"type":"LineString","coordinates":[[-122.42,37.77],[-122.41,37.79]]}'></om-layer>
+
+<!-- A routing engine computes the path -->
+<om-layer id="trip" type="Route" follow="fit-route" provider="osrm"
+          origin="[-122.4194,37.7749]" destination="[-122.4130,37.7805]"></om-layer>
+
+<!-- A moving marker over a live feed -->
+<om-layer id="rider" type="Tracking" get-position="[$lng,$lat]"
+          follow="follow" interpolate-ms="1200"
+          data="wss://feed.example/rider" source="my-decoder" key="id"></om-layer>
+```
+
+Register a routing adapter with `OmMap.registerRoutingProvider(name, { computeRoute })`. Read the resolved route from the `om-route-resolved` event’s `detail`.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+{/* You already have the path: resolves instantly, no network */}
+<OmLayer id="trip" type="Route" follow="fit-route"
+         geometry={{ type: "LineString", coordinates: [[-122.42, 37.77], [-122.41, 37.79]] }} />
+
+{/* A routing engine computes the path */}
+<OmLayer id="trip" type="Route" follow="fit-route" provider="osrm"
+         origin={[-122.4194, 37.7749]} destination={[-122.4130, 37.7805]} />
+
+{/* A moving marker over a live feed — `key` is reserved by React, so the upsert field is `streamKey` */}
+<OmLayer id="rider" type="Tracking" getPosition="[$lng,$lat]"
+         follow="follow" interpolateMs={1200}
+         data="wss://feed.example/rider" source="my-decoder" streamKey="id" />
+```
+
+Import `registerRoutingProvider` from `@nika-js/onlymap` to register an adapter. Use `<OmMap onRouteResolved>` to get the resolved route.
+
+</Tab>
+</Tabs>
+
+A `RoutingProvider` is an adapter registered once under the name used by the route’s `provider`. The public OSRM demo server returns GeoJSON. The same adapter shape works with Mapbox Directions, OpenRouteService, GraphHopper, or your own engine. Changing the origin or destination cancels the request in flight and calculates a new route.
+
+The position feed of a Tracking layer is ordinary layer `data`: a WebSocket stream with a decoder, a REST endpoint that the library polls, or inline JSON that your script replaces. There is no separate tracking API.
+
+- `bearing-field` names the data field that turns the marker.
+- `interpolate-ms` sets how long the marker glides between two fixes, so it does not jump.
+- `follow="follow"` moves the camera smoothly with the marker.
+- `icon="arrow|car|motorcycle"` selects the shape of the marker (default arrow). Every shape points up and has the layer's `color`, so turning by bearing and a color for each entity work the same for all shapes. `size` scales it.
+- There is one entity for each layer. For a fleet, use one `Tracking` layer for each vehicle (each glides on its own). For more than a few vehicles, use a plain `IconLayer` over a keyed stream.
+
+Link a Route to a Tracking layer with `progress-from="<tracking-layer-id>"`, and the route splits at the live position of the marker. The split moves on every frame with the glide. It is projected onto the route line, because real GPS fixes are a little off the line. `tail` sets how the traveled part shows:
+
+- `tail="none"` shows only the part from the current position to the destination. This is the client view, for example a customer who waits for a delivery.
+- `tail="dim"` makes the traveled part darker. This is the operator view. `tail-color` replaces the automatic darker color.
+- `tail="full"` (the default) keeps one color for the whole line.
+
+A resolved route supplies `{ layerId, route }`. The route contains normalized geometry, `distanceMeters`, `durationSec`, legs, and fitted bounds. Use it for an ETA or turn list without fetching the route again.
+
+## Travel-Map Animations and On-Map Annotations
+
+The usual moves of an animated travel map are story verbs:
+
+- A `trace` step draws a line bit by bit. Add `follow` to keep the camera on the tip of the line. Add `easing="linear|ease-in|ease-out|ease-in-out"` to shape the clock.
+- `trace` with `feature-id` draws the outline of one polygon at a constant speed, and then shows its fill. For a MultiPolygon, it draws every part, largest first.
+
+A surface label sits inside its polygon, including concave shapes.
+
+<Tabs>
+<Tab title="HTML">
+
+Author the sequence as `<om-story>` and `<om-step>` elements, then use the player widget.
+
+- For labels on the shapes themselves (no popup card), put `anchor="surface"` on a `TextLayer` over polygon data. The text of each row then sits inside its own polygon, also for concave shapes. For a readable outline, add `font-settings='{"sdf":true}'` and `outline-width` / `outline-color`.
+
+</Tab>
+<Tab title="React">
+
+Pass a descriptor to `<OmStory story={{ id, steps }} />` and add `<OmStoryPlayer />`. Use `useOmStory(id)` for custom playback controls. For surface labels, set `anchor="surface"` on a `TextLayer` via `<OmLayer>`. Use `fontSettings={{ sdf: true }}`, `outlineWidth`, and `outlineColor` for the outline.
+
+</Tab>
+</Tabs>
+
+## Driving Stories From External Video Renderers
+
+Renderers such as Remotion request one frame at a time. Deterministic capture can render frames in any order and produce the same bytes for the same frame.
+
+<Tabs>
+<Tab title="HTML">
+
+1. Mark the map `data-om-recording`. This is the determinism switch: camera moves land at once, effects go to their end state, transitions and gesture interruption turn off, and `snapshot()` returns the same bytes each time.
+2. For each frame, call `story.seek(t, { interpolateCamera: true })`. A seek in the middle of a fly-to lands on the real flight path.
+3. Call `await mapEl.whenSettled()`. It resolves when the map has really finished drawing. It is also on `MapController`.
+4. Capture the frame.
+
+`npx onlymapjs record` is the built-in one-command workflow.
+
+</Tab>
+<Tab title="React">
+
+1. Call `controller.setDeterministic(true)` to disable transitions and gesture interruptions for capture.
+2. Call `story.seek(ms, { interpolateCamera: true })` for each frame.
+3. Wait for `await controller.whenSettled()`.
+4. Capture with `await controller.snapshot()`.
+
+</Tab>
+</Tabs>
+
+## Sharp Flybys Over 3D Tiles, and Recording Them
+
+A story that flies over 3D tiles (photogrammetry, BIM, Google Photorealistic) usually shows tiles that appear suddenly, or that change from blurry to sharp while the camera moves. This is because tiles start to download only when the camera needs them. The camera route of a story is known before it plays, so OnlyMapJS can fix this in three ways, from weakest to strongest:
+
+<Tabs>
+<Tab title="HTML">
+
+- **`<om-story warm-tiles>`** loads the tiles of every 3D tileset along the story's fly-to route in the background, when the page loads. The manual form is the `warm-tiles` action. The `om-tiles-warmed` event on `<om-map>` tells you when it is done. For long routes, cache more tiles with `load-options='{"tileset":{"maximumMemoryUsage":512}}'` on the tiles layer.
+- **`<om-story paced>`** holds each frame during playback until the tiles under the camera are fully sharp. The flight takes longer, but no frame shows blurry tiles. `paced-max-hold` sets the longest time that one frame can wait (default 10s; `"none"` waits with no limit). Each frame reports its wait through the `om-paced-tick` event. Use it together with `warm-tiles` to make the waits shorter.
+- **`npx onlymapjs record map.html --out flyby.mp4`** plays the story, paced by loading, in headless Chromium. It writes a video in which every frame is sharp, with widgets, overlays and attribution. It uses ffmpeg when ffmpeg is installed. If not, you get PNG frames and the exact ffmpeg command. `--gpu` is about 3 times faster on heavy scenes. `--fps`, `--width/--height/--scale`, `--story` and `--max-hold` change the recording. Your own pipelines can use the same hook with `storyEl.setPacedCapture(...)`. The story waits for your capture, so frames are never torn.
+
+</Tab>
+<Tab title="React">
+
+`<OmStory story={{ id, steps, warmTiles: true, paced: true }}>` <sup>new in 0.16.11</sup> queues the same tile warmup and frame pacing. Use `controller.story(descriptor).setPacedCapture(cb)` to connect your recorder.
+
+</Tab>
+</Tabs>
+
+The full guide, with notes for each routing engine, is [docs/routing.md](https://github.com/NikaGeospatial/onlymapjs/blob/main/docs/routing.md) in the package.
+
+**Map events and picking**
+
+<Tabs>
+<Tab title="HTML">
+
+Listen for DOM events on `<om-map>`.
+
+- `om-view-changed` fires when the camera stops. `detail` has the camera and an `origin` of `"user"` or `"programmatic"`. Use `origin` to ignore your own changes when you sync state. Since 0.12.0, a mouse-wheel zoom on a map with a basemap reports `"user"`. Before, it reported `"programmatic"`.
+- `om-map-point` fires on each click or hover. `detail = {coordinate, kind}`. `coordinate` is `[lng, lat]` (or `null` off the map), and `kind` is `"click"` or `"hover"`. It fires on every click and hover, also on clicks on an empty part of the map that a pick ignores. Use it to build a tool that the `draw` widget does not have: a distance measurer, a drop-a-pin tool, or a rectangle or circle area. Read the coordinate from this event. Do not read deck.gl internals, because the map does not expose them. To turn a screen point into a coordinate yourself, call `mapEl.unproject([x, y])` <sup>0.11.5</sup>.
+- `om-layer-error` <sup>0.13.4</sup> fires each time the tiles or features of a layer fail, whether the map validates or not. `detail = {layerId, severity, cause, status?, host, message, fix}`. `cause` is `network`, `http`, `service-exception`, `cors-fallback` or `other`. `MapController` has the same as `onLayerError`.
+- `om-state-changed` <sup>0.14.0</sup> fires when a part of the reader's session changes. `detail = {key, origin, layerId?}`.
+  - `key` is `draw` (sketches), `edits`, `annotations` (text pins), `view` (the camera), `overrides` (layer toggles, filters and other display changes) or `story`.
+  - `origin` says why: `"user"`, `"history"` (undo or redo), `"restore"` (your own `map.state.set`, or a session file that loads) or `"save"`.
+  - Since 0.16.0, it also fires for `view`, `overrides` and `story`. A listener that expects only sketches or edits must check `key`.
+- `om-time-change` <sup>0.16.8</sup> fires when the map's clock moves, with `detail = {time, timeline}`, after the layers have the new time. `om-swipe-changed` <sup>0.16.8</sup> fires on every move of the swipe divider, with `detail = {position, origin}`.
+- `om-tileset-load` gives the live deck `Tileset3D` of a `Tile3DLayer`. `detail = {layerId, tileset}`. Use it for a tool such as region export.
+- `om-route-resolved` fires when the path of a `Route` layer is ready. `detail = {layerId, route}`, with the normalized geometry, distance, duration, legs, and bounds. See Routes and Live Tracking above.
+- `om-measure` has the full readout of the measure widget. `detail` has:
+  - the mode and units, and `totalMeters`, `areaMeters2` and `perimeterMeters`
+  - in volume mode, `cutMeters3`, `fillMeters3`, `netMeters3` and `totalMeters3`
+  - the error model of the numbers: `cellSizeM`, `gsdM`, `cutErrorM3`, `fillErrorM3` and `nodataFraction`
+  - the material-adjusted `cutAdjustedMeters3` and `fillAdjustedMeters3`, and `cutMassKg` and `fillMassKg`
+  - `profileSeries`
+  - a `stale` flag. It marks the short time after a footprint is closed and before its terrain sample is ready. So you never take the numbers of the previous shape for the current one.
+
+To ask the map what is under a point, and not wait for a click, use the picking methods <sup>0.11.5</sup>:
+
+- `mapEl.pickAt([x, y])` returns the feature at a screen point, or `null`. It searches 4 pixels around the point.
+- `mapEl.pickRect({x, y, width, height})` returns every feature inside a box, front to back, up to 100.
+- Both take a `layers` list to make the search smaller.
+- They are queries. They do not change the selection, fire `om-map-point`, or run your behaviors. Only `pickable` layers answer.
+- For a tool that must reach every layer, set `mapEl.pickMode = "all"` while the tool is open, and set it back to `"authored"` when the tool closes. An example is a picker that tells an assistant which feature the user means. `pickMode` is a property, not an attribute, so nothing is written into the map. While it is on, ordinary hover and click also see every layer.
+
+</Tab>
+<Tab title="React">
+
+Use callback props on `<OmMap>`: `onViewChange`, `onMapPoint`, `onLayerError`, `onStateChange`, `onTimeChange`, `onSwipe`, `onTilesetLoad`, and `onRouteResolved`. Use `onMeasure` on `<OmMeasureToolbar>` for the measurement readout.
+
+Use the controller’s `pickAt([x, y])` for one screen point, `pickRect({x, y, width, height})` for a region, or `unproject([x, y])` for geographic coordinates. Set `pickMode` to `"all"` for a tool that needs to reach every layer, then restore `"authored"` when the tool closes.
+
+</Tab>
+</Tabs>
+
+A tool can also read the rest of the map without changing it <sup>0.11.7</sup>:
+
+- Set `mapEl.diagnostics = true`. The map then reports its problems as `om-validation-error` events after every change, each with a suggested fix. This includes problems on `<om-map>` itself, such as a basemap or projection that the map cannot draw <sup>0.12.0</sup>. No error panel appears, and nothing is written into the page.
+- `mapEl.getDiagnostics()` returns the latest report. Use this, not `validate`, from a tool: adding `validate` changes the author's map.
+- Legend and layer-switcher rows have `data-layer="<layer id>"`, so a click on a row leads to its layer.
+- An overlay's `templateSource` returns its template as written, with the `{{fields}}` that it shows.
+
+To mirror state, and not read events, use `getStore(token)`. It gives a `{subscribe, getSnapshot}` store for each token: `viewport`, `selection`, `layers`, and `data:<id>`. The store works directly with `useSyncExternalStore`, MobX, Redux, or Zustand.

@@ -1,0 +1,344 @@
+---
+title: "3D Models and Terrain"
+description: "Map CityJSON and IFC models, work with terrain below sea level, and cut, inspect, export, or measure a 3D scene in OnlyMap JS."
+---
+
+## CityJSON 3D City Models
+
+Set `data` to a CityJSON `.city.json` file, or to a `.city.jsonl` sequence, which fills the map while it downloads. National building datasets such as 3DBAG, PLATEAU, and swisstopo use CityJSON. There is no CityJSON layer type. The `data` URL turns into one of two shapes:
+
+<Tabs>
+<Tab title="HTML">
+
+- **Extruded footprints** (default): one row per building. Use `<om-layer type="GeoJsonLayer" extruded get-elevation="$roof_height">`.
+- **Surfaces** (`?om-surfaces=1`): one row per face at its real height. Use `<om-layer type="SolidPolygonLayer" get-polygon="$polygon" full3d>`. To show the face edges, add a `PathLayer` with `get-path="$outline"`.
+
+</Tab>
+<Tab title="React">
+
+- **Extruded footprints** (default): one row per building. Use `<OmLayer type="GeoJsonLayer" extruded getElevation="$roof_height" />`.
+- **Surfaces** (`?om-surfaces=1`): one row per face at its real height. Use `<OmLayer type="SolidPolygonLayer" getPolygon="$polygon" full3d />`. For face edges, add a `PathLayer` with `getPath="$outline"`.
+
+</Tab>
+</Tabs>
+
+Both modes add calculated properties: `roof_height`, `eaves_height`, `ridge_height`, `ground_height`, `roof_area`, `surface_count`, `lod`, and the CityObject ids. Surfaces mode has flat shading and adds `polygon` and `outline`. Each face has a `surface_type` (RoofSurface, WallSurface, or GroundSurface) and a default `fill_color` that the layer reads automatically.
+
+The library reprojects national grids (NL, CH, DE, JP, AT, SG) automatically, with the correct axis order. Any other EPSG code fails with an error that names it. The library uses the highest LoD. To use a specific one, add `?om-lod=1.2` (combine as `?om-lod=1.2&om-surfaces=1`). Surfaces mode makes about 30 times more rows. So it reaches the free-plan limit of 25,000 rows at a few hundred buildings. Past that limit, the layer shows its first 25,000 rows and a notice on the map.
+
+## BIM / IFC Models
+
+`type="BIMLayer"` loads an `.ifc` file completely in the browser, with no conversion before and no server. The web-ifc WASM parser loads from a CDN the first time a page uses it. Its integrity is pinned, and it is never bundled. The model shows as 3D Tiles, with a second layer for the edge outlines.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="clinic" type="BIMLayer" src="./Clinic_Architectural.ifc"
+          pick-features pickable></om-layer>
+```
+
+To load models interactively, use `<om-widget type="ifc-loader">`. It is a drop zone that reads the file and makes the two layers for you. `label` sets the text of its file button <sup>new in 0.16.11</sup>. Add `federate`, and one drop zone accepts several discipline models into one scene with a shared origin. The first model sets the shared origin. Each model has its own visibility toggle and remove button.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="clinic" type="BIMLayer" src="./Clinic_Architectural.ifc"
+         pickFeatures pickable />
+```
+
+Use `<OmWidget type="ifc-loader">` <sup>new in 0.16.11</sup> for a drop zone. Set `federate` for several discipline models with a shared origin, and `label` for the file button. The first model sets the origin.
+
+</Tab>
+</Tabs>
+
+**Picking and styling each element** works on any 3D Tiles layer, not only IFC. Add `pick-features` to a `Tile3DLayer` (or a `BIMLayer`). Picks then find single elements, for example a wall, a window, or one IFC product, with their `EXT_structural_metadata` properties. Everything else is attributes:
+
+- **Isolate, hide and ghost**: `feature-filter-field="component"` with `isolate-features='["Wall"]'`, `hide-features` or `ghost-features` (JSON arrays of values). Isolate shows only those elements. Hiding is a shader discard, so a hidden element also stops blocking picks.
+- **Color by property**: `feature-color-by="material"` (categories, in a palette that is safe for color blindness; change it with `feature-palette`), or `feature-color-scale="netVolume"` (graduated). With `feature-color-strength` below 1, the color tints the element and does not replace its color. If you set neither, the model shows its own IFC surface colors. This is the default.
+- Because these are attributes, undo and story steps work with all of them.
+
+**Widgets**: `ifc-browser` groups the model by any property field, with isolate, hide and ghost buttons for each value. `feature-inspector` shows the properties of the picked element. `ifc-clash` finds pairs of elements that pass through each other across two models with a shared origin, and flies to each clash.
+
+<Tabs>
+<Tab title="HTML">
+
+Use the widget types above on `<om-widget>`.
+
+</Tab>
+<Tab title="React">
+
+Use the widget types above on `<OmWidget>` <sup>new in 0.16.11</sup>. The resulting styling overrides are applied over the layer props. Your app keeps ownership of its state.
+
+</Tab>
+</Tabs>
+
+**Placement**: a `BIMLayer` reads the georeference of the file and places the model itself. A model with real georeferencing (`IfcMapConversion`) is correct. But always check a declared position. Most IFC2x3 exports have a default location from the authoring tool, which looks the same as a survey. The map shows a warning when a model has anything less than a real `IfcMapConversion`. To correct the placement, use `site-origin="[lng, lat]"`, `site-heading` (degrees clockwise from north) and `site-scale` on a `Tile3DLayer` and through the `ifc-loader` widget. A `site-origin` that you write on a `BIMLayer` does not work yet.
+
+**You write the terrain.** The library never changes scene attributes as a side effect. It does not turn terrain or a basemap on for you:
+
+- A model with real-world elevation, on a map with no `terrain` attribute, gives a validation **error**. Any value removes the error, also `terrain="off"`.
+- A georeferenced model on a map with no basemap and no terrain gives a "no spatial context" warning.
+
+## Terrain Below Sea Level
+
+<sup>new in 0.13.2</sup>
+
+`terrain="seascape"` is a bathymetry preset that needs no key: the seafloor of the whole world (GEBCO), with regional surveys up to zoom 14. Do not use it for navigation. To fly *down* into it, for example into a canyon or onto a seabed, let the camera turn around the ground and not around sea level:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map terrain="seascape" camera-target="terrain" camera-clearance="15"
+        terrain-tint="depth" sea-surface="rgba(40,110,160,0.3)">
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap terrain={{ source: "seascape", tint: "depth" }} cameraTarget="terrain" cameraClearance={15}
+       seaSurface="rgba(40,110,160,0.3)">
+```
+
+</Tab>
+</Tabs>
+
+- **`camera-target="terrain"`** turns the camera around the ground under the center of the view, so zooming in goes down. `camera-clearance` keeps the camera that many metres above the ground. This applies to gestures, flights and the zoom buttons. It does not work on a `crs` map.
+- **`map.getCamera()`** gives `altitude`, the `targetElevation` under the center of the view, and the `clearance` above it, in true metres. Use them for a depth or altitude gauge. `om-view-changed` gives the same three values.
+- **Showing that it is under water.** `terrain-tint="depth"` shades the seabed by depth. `terrain-tint="slope"` colors the ground by steepness (for both: `"slope depth"`). `sea-surface` draws a transparent plane at sea level. `terrain-texture-mask="land"` keeps draped imagery on land and leaves the seabed bare. `"sea"` does the opposite.
+
+**Several DEMs on one map.** Rank `<om-terrain>` children in `terrain`. The source with the highest rank wins inside its `extent`. The sources share the ground cleanly: there is no z-fighting, and you do not push one dataset down to hide it.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map terrain="survey, context">
+  <om-terrain id="survey" src="./tiles/{z}/{x}/{y}.png" decoder="terrarium"
+              nodata="-32768" extent="[-122.2, 36.6, -121.8, 36.9]" max-zoom="14"></om-terrain>
+  <om-terrain id="context" src="seascape"></om-terrain>
+</om-map>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmMap terrain={{
+  source: ["survey", "context"],
+  sources: [
+    { id: "survey", src: "./tiles/{z}/{x}/{y}.png", decoder: "terrarium",
+      nodata: -32768, extent: [-122.2, 36.6, -121.8, 36.9], maxZoom: 14 },
+    { id: "context", src: "seascape" },
+  ],
+}} />
+```
+
+`<OmMap>` supports the terrain scene props <sup>new in 0.16.11</sup>:
+
+- `terrain` is a preset or DEM URL, or an object. The object has `source` and `sources` (the `<om-terrain>` children). Its other keys are the `terrain-*` attribute names without the prefix, in camelCase (`exaggeration`, `tint`, `nodata`, `verticalOffset`, …).
+- `cameraTarget`, `cameraClearance` and `seaSurface` are the attributes of the same names.
+- `ref.current.setTerrain(…)` takes the same values, and `ref.current.inspectTerrain()` works as on `<om-map>`.
+
+</Tab>
+</Tabs>
+
+`nodata` turns the empty cells of a survey into holes that show the next source, with its color and height. `vertical-offset` corrects a datum difference between sources (`terrain-nodata` and `terrain-vertical-offset` on a single DEM). `texture-max-zoom` keeps draped imagery at its own zoom over a coarser elevation grid. Two commands help you set these values:
+
+- **`npx onlymapjs inspect-terrain page.html`** (or `await map.inspectTerrain()`) reads your terrain tiles and tells you which `vertical-offset` and `nodata` to set.
+- **`npx onlymapjs dem-tiles survey.tif --out tiles`** turns a GeoTIFF DEM into terrain tiles and prints the `<om-terrain>` line to paste. It needs the `geotiff` package.
+
+Terrain presets credit their data on the map, in `attributions()` and on cartograph sheets. Since 0.13.2, `mapterhorn` does not drape satellite imagery, because its imagery source now needs a key.
+
+Since 0.15.0, terrain keeps its true height at every zoom. Before, relief below zoom 12 was drawn too flat. It is now about 1.4 times taller than before at 46° latitude, and 2 times taller at 60°. If you increased `terrain-exaggeration` to correct for this, decrease it again.
+
+## Cutting, Exporting, and Picking a 3D Scene
+
+These tools work on all 3D content that is loaded: 3D Tiles, `BIMLayer` models, and extruded vector geometry. You can use them together: cut a box open, outline what is inside, and export it.
+
+**Clip box.** A 3D box, aligned to the axes, cuts the whole scene. It is scene state of the map, as `terrain` and `lighting` are, so undo and story steps work with it:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map terrain="mapterhorn"
+        clip-box-min="[6.145, 46.201, 380]"
+        clip-box-max="[6.149, 46.204, 440]">
+  <om-widget type="clip-box"></om-widget>
+</om-map>
+```
+
+- Every layer is clipped by default. `clip="off"` on an `<om-layer>` keeps one layer out of the clip (usually a basemap).
+- `clip-box-invert` shows what is *outside* the box.
+- `clip-box-highlight` dims the geometry that is cut away and does not remove it. So you can preview the cut without losing anything.
+- The `clip-box` widget shows the box as a cuboid that you can drag. Its "Show face gizmos" toggle adds a handle on each of the six faces, so you can drag a face to resize the box.
+- The `set-clip-box` action takes `{min, max, invert?, highlight?}`, or `{clear: true}` to remove the box.
+- Version 1 supports only boxes aligned to the axes.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+function ClippedScene() {
+  const [box, setBox] = useState<ClipBox | null>({ min: [6.145, 46.201, 380], max: [6.149, 46.204, 440] });
+  const [editing, setEditing] = useState(false);
+  return (
+    <OmMap terrain="mapterhorn" clipBox={box} clipBoxEditing={editing}
+           onClipBoxChange={setBox} style={{ height: "100vh" }}>
+      <OmWidget type="clip-box" onClipBoxChange={setBox} onClipBoxEditingChange={setEditing} />
+    </OmMap>
+  );
+}
+```
+
+Keep the box in your app state <sup>new in 0.16.11</sup>. `<OmMap clipBox>` takes `{ min, max, invert?, highlight? }`. A drag calls `onClipBoxChange(box)`, and Clear in the widget gives `null`. `clipBoxEditing` shows the face handles.
+
+</Tab>
+</Tabs>
+
+**Region export.** Outline a footprint with the draw tools. Then export the 3D content inside it:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-widget type="draw" export-3d></om-widget>          <!-- GLB (default) -->
+<om-widget type="draw" export-3d="b3dm"></om-widget>   <!-- b3dm, for Cesium and 3D Tiles pipelines -->
+```
+
+- The library cuts exactly every triangle of every loaded, *visible* 3D Tiles or BIM layer inside the outline, and downloads the result.
+- Positions move to a local coordinate frame at the center of the footprint. So the file opens correctly in Blender or three.js, which do not need ECEF-scale support.
+- Each triangle has the color of its source as vertex colors. There are no textures, because BIM and IFC materials are flat colors.
+- The export skips a layer hidden with `visible="false"`.
+- The cut and the packing run synchronously. This is fine for a single model. Keep footprints to the region that you need.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmDrawToolbar export3d />           {/* GLB (default) */}
+<OmDrawToolbar export3d="b3dm" />    {/* b3dm, for Cesium and 3D Tiles pipelines */}
+```
+
+Use `ref.current.exportRegion3D({ format, ring? })` to export from your own button.
+
+</Tab>
+</Tabs>
+
+**Depth picking.** An ordinary `pickable` layer finds a click on the ground plane. So a click on the face of a building gives the point *behind* it. `pickable="3d"` adds the layer to the depth-pick pass:
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-layer id="city" type="Tile3DLayer" tileset="…/tileset.json" pickable="3d"></om-layer>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+<OmLayer id="city" type="Tile3DLayer" tileset="…/tileset.json" pickable="3d" />
+```
+
+</Tab>
+</Tabs>
+
+The coordinate then has a real elevation. It is available as `{{z}}` in an `<om-overlay>` or `show-tooltip` template, and as `ctx.selection.coordinate` in a widget script. `terrain` sets this itself. When no layer ran the depth pass for a pick, `{{z}}` is **absent, not `0`**. So a missing elevation never reads as sea level.
+
+**Snapping.** A click or hover can snap to the nearest vertex, edge, or midpoint. For BIM, the map converts corners from the local mesh coordinates.
+
+- A vertex wins over a midpoint, and a midpoint wins over an edge, when more than one is in range.
+- Snapping is horizontal. A snapped vertex takes the position of the matched feature, and drawn geometry still lies on the terrain as usual.
+
+Since 0.16.7, while a draw or measure tool is active, the pointer also snaps to the tool's own work. This is the shapes that are already in the sketch, and the vertices already placed in the shape that you draw. So a new polygon can share a border with its neighbor, and a line can end on its own first point, with no extra layer. Holding Space now also works while you draw.
+
+<Tabs>
+<Tab title="HTML">
+
+`<om-map snap="vertex edge midpoint" snap-tolerance="12">` moves a click or hover to the nearest vertex, edge, or edge midpoint of the feature under the cursor. This includes the real wall corners of a `BIMLayer`, converted automatically from the model's local mesh coordinates.
+
+- A vertex wins over a midpoint, and a midpoint wins over an edge, when more than one is in range.
+- Hold Space to place a point without snapping.
+- `snap="off"` keeps a layer out.
+
+`map.snapAt([x, y])` gives where a screen point would snap (`{ position, agent, layerId }`, or `null`). It does not move the snap marker or fire an event. Use it for a drag or a pointer handler of your own.
+
+</Tab>
+<Tab title="React">
+
+`<OmMap snap="vertex edge midpoint" snapTolerance={12}>` snaps the points that your own tool reads from `onMapPoint`. `onSnap` tells you what the pointer snapped to. From code, use `controller.setSnap()`, `getSnap()`, `snapAt()` and `setSnapSuspended()`. The controller does not listen to keys, so call `setSnapSuspended()` from your own Space handler.
+
+</Tab>
+</Tabs>
+
+## Measuring, Including Cut/Fill Volume
+
+Distance and area work on any map. `volume` mode measures cut and fill against the elevation surface of the map, so it needs `terrain` on the map. Validation shows a warning if you use it without terrain.
+
+<Tabs>
+<Tab title="HTML">
+
+```html HTML
+<om-map terrain="mapterhorn">
+  <om-widget type="measure" modes="distance area volume"
+             units="metric" base-surface="custom"
+             density="1.8" swell="1.25" shrink="0.9" profile></om-widget>
+  <om-widget type="dynamic-chart" on="om-measure" series-field="profileSeries" width="320"></om-widget>
+</om-map>
+```
+
+The library sends everything on the `om-measure` DOM event, so you can show your own readout in place of the widget's. The `dynamic-chart` widget above is general on purpose. It reads `event.detail[seriesField]` on every matching event and draws again. If a later event does not have that field, the chart stays as it is.
+
+</Tab>
+<Tab title="React">
+
+```tsx React
+function Earthworks() {
+  const [readout, setReadout] = useState<MeasureReadout | null>(null);
+  return (
+    <OmMap terrain="mapterhorn" doubleClickZoom={false} style={{ height: "100vh" }}>
+      <OmMeasureToolbar modes={["distance", "area", "volume"]}
+                        units="metric" baseSurface="custom"
+                        density={1.8} swell={1.25} shrink={0.9} profile
+                        onMeasure={setReadout} />
+      <OmWidget type="dynamic-chart" data={readout?.profileSeries ?? []} width={320} />
+    </OmMap>
+  );
+}
+```
+
+- `<OmMeasureToolbar>` is the measure widget. Its props are the widget's attributes: `modes`, `units`, `unitSystems`, `profile`, `density`, `swell`, `shrink`, `deadband`, `baseSurface`.
+- `onMeasure` receives the same object as the `om-measure` event. Pass `readout.profileSeries` to `<OmWidget type="dynamic-chart" data>`.
+- `<OmMeasure mode onModeChange>` controls the tool from your own UI. `useOmMeasure()` gives the state and the controls for a toolbar of your own.
+- `measureReadoutText(readout)` and `measureVolumeSummary(readout)` from `@nika-js/onlymap` give the result text as the widget writes it.
+- The map has one active tool. When you select a measure tool, a draw tool stops, and the other way round.
+
+</Tab>
+</Tabs>
+
+Click to place points. Distance and area show live. In `volume` mode, outline a footprint, close it, and drag the elevation gizmo.
+
+The result is a **real integration, cell by cell,** of the terrain DEM against a base surface. It is not a flat estimate. So one footprint on sloping ground gives cut *and* fill at the same time. Each value has a ± error based on the ground sample distance of the DEM, not on the grid spacing. The readout also gives the cell size and the fraction of cells with no DEM data, so you can see when not to trust a number.
+
+`base-surface` selects what the library measures the terrain against:
+
+| Value | Base surface |
+|---|---|
+| `custom` (default) | The target plane of the gizmo that you drag. By default it is *parallel* to the terrain, so the volume is depth × area and is exactly zero before you drag. The widget's "flat target plane" toggle changes it to one level plane, which gives both cut and fill on a slope. |
+| `triangulated` | A TIN over the elevations of the footprint's own boundary. This is the usual choice for a stockpile, because it follows the base of the pile all the way round. |
+| `plane` | A least-squares plane fitted through the boundary elevations. |
+| `lowest` / `highest` / `average` | A level plane at the minimum, maximum, or mean elevation of the boundary. |
+
+A change of base surface calculates again from the tiles already fetched. It makes no new network requests.
+
+Reporting factors are separate attributes. They never change the raw geometric volumes, which always answer "does this reach the target elevation":
+
+- `density` (t/m³ in metric, lb/yd³ in imperial) adds tonnage. The library calculates tonnage from the raw volume, because swell and shrink change volume through air voids, not through mass.
+- `swell` and `shrink` fill *separate* adjusted values, in the usual Bank, Loose and Compacted convention: adjusted cut = raw × swell, adjusted fill = raw ÷ shrink.
+- `deadband` (m³) sets a value below the threshold to zero. This removes small noise from the drag near zero.
+- `profile` samples an elevation profile around the perimeter of the footprint, and puts it on the `om-measure` event for a chart. You do not draw a second line.
