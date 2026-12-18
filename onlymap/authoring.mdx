@@ -583,6 +583,8 @@ OmMap.configureData({
 
 **Closed networks.** `OmMap.configureCrs({ online: false })` now also stops a `COGLayer` or a `ZarrLayer` from asking epsg.io for the coordinate system of its file. A raster opens with no request when its system is bundled (every UTM zone, British National Grid, SVY21 and the other national grids) or registered with `OmMap.registerCrs`. Rasters now also use registered definitions. Any other system gives an error that names the fix. The guide "Restricted and offline networks" (`docs/offline.md` in the package) lists every request that the library makes on its own, and the switch for each. These requests are telemetry, CRS lookups, and the Vega and web-ifc downloads.
 
+**Content Security Policy** <sup>new in 0.16.13</sup>. A `COGLayer` decodes its tiles in workers made from `blob:` URLs, so a page with a Content Security Policy needs `worker-src blob:`. The decoders use WebAssembly, which needs `script-src 'wasm-unsafe-eval'`. LERC-compressed files also need `connect-src data:`, because the LERC decoder is read from a `data:` URL inside the worker. Without it, LERC tiles fail and the layer reports it; other compressions still decode. These rules come from what the code requests; a page with a strict policy has not been tested.
+
 **Memory and request limits.** Each raster layer keeps the tiles that left the view, so the map shows them at once when you pan back. On a map with many rasters that overlap, set a limit for each layer:
 
 <CodeGroup>
@@ -1269,7 +1271,7 @@ A Shapefile download is a ZIP with one layer for each kind of geometry. The limi
 
 <CodeGroup>
 ```html HTML
-<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.12/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
+<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.13/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
 <om-map …>
   <om-layer id="parcels" … editable id-field="parcel_id"></om-layer>
   <om-widget type="draw" modes="edit polygon"></om-widget>

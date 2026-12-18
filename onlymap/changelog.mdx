@@ -5,7 +5,16 @@ icon: "clock-rotate-left"
 rss: true
 ---
 
-{/* AUTO-GENERATED from @nika-js/onlymap's CHANGELOG.md (latest on npm: 0.16.12) by scripts/sync-releases.mjs — do not edit by hand. */}
+{/* AUTO-GENERATED from @nika-js/onlymap's CHANGELOG.md (latest on npm: 0.16.13) by scripts/sync-releases.mjs — do not edit by hand. */}
+
+<Update label="December 18, 2026" description="v0.16.13">
+### Fixed
+- **LERC-compressed COGs display from the published package.** Their tiles failed to decode outside the development server, because the decoder could not find its WebAssembly file from the background worker.
+- **Volume measurement no longer reads 0 m³ when the page is busy.** Elevation tiles that arrived after their timeout were dropped, so the footprint read as having no ground data. A tile that times out is now requested once more.
+
+### Added
+- docs/offline.md lists the Content Security Policy a page with COG layers needs.
+</Update>
 
 <Update label="December 17, 2026" description="v0.16.12">
 ### Added
