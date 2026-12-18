@@ -13,6 +13,8 @@ Draw a sketch and show its shapes on the map. Snapping adds new vertices to exis
 
 - Lines and polygons finish on a double-click, a double-tap, Enter or the Finish button. Escape removes the shape that you are drawing.
 - Each shape is one undo step.
+- While a drawing, measuring or Text tool is on, the cursor is a crosshair over the map <sup>new in 0.16.14</sup>.
+- The toolbar shows only the buttons its tools can use <sup>0.16.14</sup>: Finish with a line or polygon tool, Clear and "Delete last" with a drawing tool. With only Edit and Text, Delete removes the selected pin or feature.
 - Vertex insertion on an edge is currently unavailable.
 
 <Tabs>
@@ -31,7 +33,7 @@ The draw widget writes to a draw store, and a layer shows the store.
 </om-map>
 ```
 
-- The widget's `edit` mode changes the shape of the features of `editable` layers ([Editing loaded features](#editing-loaded-features)).
+- The widget's `edit` mode changes the shape of the features of `editable` layers ([Editing loaded features](#editing-loaded-features)). On a map with no `editable` layer, Edit works on the sketch itself <sup>new in 0.16.14</sup>: a click selects a shape, its handles move a vertex or the whole shape, and Delete removes it. Each change is one undo step: `modes="point line polygon edit"`.
 
 Two maps on one page that both use `draw:sketch` have two separate sketches <sup>0.14.0</sup>. Drawn features get ids that stay unique (`draw-` and 16 hex digits), so you can combine saved sketches. The draw widget's old `autosave="key"` was removed in 0.16.0. Use `<om-state storage="browser">` ([Sessions](#sessions)).
 
@@ -67,7 +69,7 @@ function Sketch() {
 - `target` on `<OmDraw>` and `<OmDrawToolbar>` names a sketch <sup>new in 0.16.11</sup>, as the draw widget's `target` does. So a map can have several sketches. The map has one active tool and one undo history.
 - `<OmDrawToolbar save>` <sup>new in 0.16.11</sup> adds the draw widget's Save button. It saves the sketch as GeoJSON through the browser's save dialog where the browser has one. While you edit an `editable` layer, it saves the layer's edits. Next to an `<OmSession>`, it saves the session.
 
-The toolbar's Edit mode changes features in an `editable` layer <sup>new in 0.16.11</sup>. On a React map with no `editable` layer, Edit mode works on the sketch itself: a click selects a shape, its handles move a vertex or the whole shape, and Delete removes it.
+The toolbar's Edit mode changes features in an `editable` layer <sup>new in 0.16.11</sup>. On a map with no `editable` layer, Edit mode works on the sketch itself, as the HTML draw widget's Edit does since 0.16.14: a click selects a shape, its handles move a vertex or the whole shape, and Delete removes it.
 
 </Tab>
 </Tabs>
@@ -267,7 +269,7 @@ A session restores the reader’s work when they reopen the page. Save it to a f
 <Tab title="HTML">
 
 ```html HTML
-<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.13/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
+<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.14/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
 <om-map …>
   <om-layer id="parcels" … editable id-field="parcel_id"></om-layer>
   <om-widget type="draw" modes="edit polygon"></om-widget>
@@ -335,11 +337,11 @@ A text pin is a short label with a dot on its point. A pin is drawn into the map
 - On terrain, a pin stands on the ground, upright and always on top. `position="[lng, lat, 40]"` lifts it 40 m.
 
 - **Readers add pins** with the draw widget's Text mode, `modes="text"` (or `"edit text"`):
-  1. Click the map.
+  1. Click the map. A text box opens right there, already focused <sup>new in 0.16.14</sup> — no dialog.
   2. Type the text.
-  3. Press Enter. A pin goes there.
+  3. Press Enter, or click elsewhere. A pin goes there. Escape adds nothing.
 
-  Readers drag a pin to move it, double-click it or press Enter to change its text, and press Delete to remove it. "Add here" places a pin at the center of the map. Each change is one undo step. Readers can change only pins marked `editable`. The pins that they add are `editable`. By default, these pins hide when you zoom out three levels past where they were placed. Screen readers can read every pin.
+  Readers drag a pin to move it, double-click it or press Enter to change its text, and press Delete to remove it. "Add here" places a pin at the center of the map. Each change is one undo step. Readers can change only pins marked `editable`. The pins that they add are `editable`. By default, these pins hide when you zoom out three levels past where they were placed; clear "Hide when zoomed out" in a pin's Edit text dialog to show it at every zoom. Screen readers can read every pin.
 - `ctx.emit("add-annotation", { position: [lng, lat], text: "Check drainage" })` adds an editable pin from your own code. With `<om-state>`, a reader's pins come back with the session.
 
 `OmMap.snapshotAnnotations(html)` lists the pins of a page with their text, line breaks, style and any problems, for tests.

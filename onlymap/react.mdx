@@ -22,6 +22,7 @@ See the [React tab in Authoring Model](/onlymap/authoring#the-manifest) for a co
 
 - Replace `<om-map>`, `<om-layer>`, and `<om-widget>` with `<OmMap>`, `<OmLayer>`, and `<OmWidget>`. Use React components in JSX and give the map or its container a height.
 - Convert attributes to camelCase props. Keep existing expression strings such as `getPosition="[$lon, $lat]"`, or pass typed functions. See [expressions and accessors](/onlymap/authoring#accessors-without-javascript).
+- Layers draw in JSX order, the first at the bottom, as `<om-layer>` elements draw in document order <sup>0.16.14</sup>. A layer rendered conditionally before another draws beneath it, and a reordered keyed list is followed.
 - Keep inline layer data stable between renders. A stable module constant or a memoized array also keeps the adapter from treating the data as new on each render.
 - Replace attribute-writing behaviors with state and event props. See the [React interaction patterns](/onlymap/map-interactions#interactions-and-state) for widget callbacks, selection, and undo.
 - Use `useOmMap()` from a child component or a ref on `<OmMap>` to reach the controller. For telemetry settings, pass `telemetry="off"` or set a `mapId`. See [Licensing and Telemetry](/onlymap/licensing-and-telemetry).

@@ -19,7 +19,9 @@ Every built-in action uses one payload contract, from every trigger: behaviors, 
 - sessions, catalogs and pins: `save-session` <sup>0.16.0</sup>, `show-stac-asset` and `load-more` <sup>0.16.1</sup>, `add-annotation` <sup>0.16.2</sup>
 - `undo` and `redo`
 
-Add your own actions with `OmMap.registerAction`.
+Add your own actions with `OmMap.registerAction`. `ctx.emit(action, payload, { transient: true })` <sup>new in 0.16.14</sup> runs an action without making it an undo step, as a hover behavior's writes are not: for example, a row of your own list that highlights its feature while the pointer is on it.
+
+**A history panel** <sup>new in 0.16.14</sup>. `ctx.history.steps` lists every undo step, oldest first, as `{ label, done }`. The label says what the step did ("Hide Coal power stations", "Basemap: positron", "Draw a polygon"). `done` is false for a step that was undone and can be redone. Watch the `history` token to render the list again, and emit `undo` or `redo` until the number of done steps matches the row a reader clicked. The [Undo and redo example](https://onlymap.nikaplanet.com/undo-and-redo/) has such a panel.
 
 A card with an image or a link (`<img src="{{photo}}">`) goes inside a `<template>` child of the `<om-overlay>` <sup>0.11.1</sup>. A template is inactive when the page loads, so the browser never requests the literal `{{photo}}`. Tokens stay blank until a pick fills them. Tooltips work in the same way.
 
@@ -36,7 +38,7 @@ Use event props such as `onClick` or `onHover` to store a selection. Pass it to 
 
 Widget changes reach your app through callbacks. For example, set layer visibility from `onToggleLayer`, or use `onBasemapChange` and `onLightingChange` to update the scene props.
 
-`useOmHistory().record({ undo, redo })` adds your own changes to the map’s undo history. This is the same history used for drawing, layer edits, pins, clip-box drags, built-in widgets, Ctrl/Cmd+Z, and the undo-redo widget.
+`useOmHistory().record({ undo, redo, label })` adds your own changes to the map’s undo history. This is the same history used for drawing, layer edits, pins, clip-box drags, built-in widgets, Ctrl/Cmd+Z, and the undo-redo widget. `useOmHistory().steps` <sup>new in 0.16.14</sup> lists every step, oldest first, as `{ label, done }`, for a history panel; call `undo()` or `redo()` to move to a row. `controller.emit(action, payload, { transient: true })` runs an action without making it an undo step.
 
 </Tab>
 </Tabs>
