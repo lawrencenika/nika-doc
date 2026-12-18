@@ -1130,6 +1130,48 @@ function Sketch() {
 - `<OmDrawToolbar save>` <sup>new in 0.16.11</sup> adds the draw widget's Save button. It saves the sketch as GeoJSON through the browser's save dialog where the browser has one. While you edit an `editable` layer, it saves the layer's edits. Next to an `<OmSession>`, it saves the session.
 - Neither front-end can insert a vertex on an edge yet.
 
+**Corner angles** <sup>new in 0.16.12</sup>. After the second vertex of a line or polygon, the draw widget and `<OmDrawToolbar>` show an Angle field. It follows the pointer and shows the smaller angle at the last vertex.
+
+- Press **Lock** to keep that angle, or type any angle from 0° to 180° and press Enter. **Unlock** lets you draw freely again.
+- Scroll over the field to adjust the angle and lock it in 1° steps. Hold Shift for 0.1° steps. The scroll does not zoom the map.
+- A snap to existing geometry takes priority over the lock.
+- While an angle is locked, Finish uses only the vertices that you placed.
+
+For a toolbar of your own, read the angle and set the lock:
+
+<CodeGroup>
+```html HTML
+<script type="module">
+  const map = document.querySelector("om-map");
+  map.addEventListener("om-draw-angle", (e) => {
+    const { target, active, degrees, locked } = e.detail;
+    readout.textContent = active && degrees != null
+      ? `${degrees.toFixed(1)}°${locked != null ? " (locked)" : ""}` : "";
+  });
+  lock90.onclick = () => map.emit("draw-angle-lock", { target: "sketch", degrees: 90 });
+  unlock.onclick = () => map.emit("draw-angle-lock", { target: "sketch", degrees: null });
+</script>
+```
+
+```tsx React
+import { useOmDraw } from "@nika-js/onlymap/react";
+
+function AngleControls() {
+  const { angle, setAngleLock } = useOmDraw("sketch");
+  if (!angle.active || angle.degrees == null) return null;
+  return (
+    <span>
+      {angle.degrees.toFixed(1)}°{angle.locked != null ? " (locked)" : ""}
+      <button onClick={() => setAngleLock(90)}>90°</button>
+      <button onClick={() => setAngleLock(null)}>Unlock</button>
+    </span>
+  );
+}
+```
+</CodeGroup>
+
+Without React, `controller.draw.angle`, `controller.draw.setAngleLock(degrees)` and `controller.draw.watchAngle(fn)` are the same controls. Use `controller.drawFor(target)` for a named sketch.
+
 Two maps on one page that both use `draw:sketch` have two separate sketches <sup>0.14.0</sup>. Drawn features get ids that stay unique (`draw-` and 16 hex digits), so you can combine saved sketches. The draw widget's old `autosave="key"` was removed in 0.16.0. Use `<om-state storage="browser">` ([Sessions](#sessions)).
 
 ### Editing loaded features
@@ -1227,7 +1269,7 @@ A Shapefile download is a ZIP with one layer for each kind of geometry. The limi
 
 <CodeGroup>
 ```html HTML
-<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.11/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
+<script type="module" src="https://unpkg.com/@nika-js/onlymap@0.16.12/dist/state.js"></script>  <!-- or: import "@nika-js/onlymap/state" -->
 <om-map …>
   <om-layer id="parcels" … editable id-field="parcel_id"></om-layer>
   <om-widget type="draw" modes="edit polygon"></om-widget>
