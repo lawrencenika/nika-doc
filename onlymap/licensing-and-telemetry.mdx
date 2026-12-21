@@ -79,21 +79,47 @@ The library sends **one usage snapshot per map, per page load**. The snapshot de
 - the front-end: `html` for an `<om-map>`, `react` for a React `<OmMap>`, or `programmatic` for a `MapController`
 - the library version
 - the hostname of the page
+- the license plan and the key ID in use <sup>0.16.15</sup>
+- whether a test tool is driving the page <sup>0.16.15</sup>
+- the tool that wrote the page, if the tool declares itself <sup>0.16.15</sup>
 
 React maps and `MapController` maps send the same snapshot as `<om-map>` <sup>new in 0.16.11</sup>. Before 0.16.11, only `<om-map>` sent it.
 
 The library also reports **errors from its own code**. It never reports errors from your page scripts. Both reports go to an endpoint that NIKA operates. The full payload schema is in the package's `docs/telemetry.md`.
 
-The library **never** collects page paths or URLs, your data or its contents, coordinates, cookies, or a persistent visitor identifier. A `headless` map never sends a report, so test suites stay silent.
+The library **never** collects page paths or URLs, your data or its contents, coordinates, cookies, or an identifier for the people who view your maps. It stores nothing in a visitor's browser. A `headless` map never sends a report, so test suites stay silent. A test that drives a real browser is reported as automated, so it is not counted as use.
 
 For a restricted or offline network, read the package's guide `docs/offline.md` <sup>0.16.3</sup>. It lists every request that the library makes on its own, and the switch that stops each one. These requests are telemetry and error reports, CRS lookups at epsg.io, and the Vega and web-ifc downloads. The library checks a license key in the browser, so the key makes no request.
+
+### Counting Developers
+
+<sup>new in 0.16.15</sup> Every page on a developer's own machine reports the same hostname, `localhost`. So NIKA cannot count how many people build with the library from the hostname alone. On a **local development server**, for example `http://localhost:5173`, the snapshot also carries a random ID. The library keeps this ID in the `localStorage` of that browser.
+
+- The ID is random. The library does not make it from the machine, the browser or the network.
+- The library creates it only on `localhost`, `127.x.x.x` or `[::1]` with a port, in a browser that a person uses.
+- The library never creates it on a published page, on a page opened from disk, in a mobile app, in an app that declares itself, or in an automated test run. So the people who view your maps never get one.
+- To delete it, turn telemetry off for the whole page (see below) or clear the site data of the local address.
+
+A tool or a desktop app that serves OnlyMap pages to its users on a local port looks like a development server. If you ship one, call `OmMap.configureTelemetry({ appId: "com.example.app" })` or turn telemetry off in those pages.
+
+### Tools That Write Pages
+
+<sup>new in 0.16.15</sup> An exporter or a plugin that writes OnlyMap pages can name itself. Then NIKA can tell its pages from hand-written ones. The label names the tool, never the page or its visitors.
+
+```html
+<meta name="onlymap-generator" content="my-tool/1.2.0">
+```
+
+In React or in any script, call `configureTelemetry({ generator: "my-tool/1.2.0" })`. The label is the tool's name and, optionally, its version: lowercase, at most 40 characters.
+
+The badge, the row-limit and expired-key notices and the license-limit messages link to nikaplanet.com. From 0.16.15, these links carry fixed `utm_` tags that name the surface, the library version and the declared tool. Nothing about your page goes into the link.
 
 ### Opting Out
 
 To stop usage snapshots and error reports for every map on the page:
 
 ```ts
-OmMap.configureTelemetry({ disabled: true });   // global — usage snapshots AND error reports
+OmMap.configureTelemetry({ disabled: true });   // global — usage snapshots AND error reports; also deletes a stored developer ID
 ```
 
 In React, import `configureTelemetry` from `@nika-js/onlymap` and make the same call. To turn telemetry off for one map:
