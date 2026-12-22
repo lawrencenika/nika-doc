@@ -232,6 +232,8 @@ Two optional commands complete the setup:
 - **Tests for pages made with OnlyMap**: `OmMap.snapshotAnnotations(html)` <sup>0.16.2</sup> lists the text pins of a page with their text, line breaks, style and any problems.
 - **How the map draws**: `renderInfo()` <sup>new in 0.16.11</sup>, on `<om-map>` and on the React controller, tells you the renderer. On a projected map, it also tells you if the GPU or the CPU reprojects each layer.
 - **Custom layer classes**: `@nika-js/onlymap/deck` exports the bundled deck.gl classes again. Extensions that you add with `OmMap.registerLayer` use the renderer's own class hierarchy. A desktop app can register its own layers (local-file rasters, catalog sources) as first-class manifest types.
+- **Strict Content Security Policy** <sup>new in 0.17.1</sup>: the library's UI needs no `'unsafe-inline'` styles, and accessors need no `'unsafe-eval'`, in HTML and in React. See [Strict Content Security Policy](/onlymap/authoring#strict-content-security-policy).
+- **What is in the bundle** <sup>new in 0.17.1</sup>: the package includes a CycloneDX SBOM (`sbom.cdx.json`) for vulnerability scanners. See [Third-Party Software](/onlymap/licensing-and-telemetry#third-party-software).
 
 ### Framework & Programmatic Integration
 

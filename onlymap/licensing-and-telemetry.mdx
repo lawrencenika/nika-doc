@@ -55,7 +55,68 @@ A key is **publishable and limited to your deployments**. It is bound to your do
 - A map inside an `<iframe srcdoc>` <sup>since 0.13.7</sup> counts as the site that contains the iframe. Documentation sites, notebooks and CMS pages show live maps in this way.
 - An iframe that is sandboxed without `allow-same-origin` has no site of its own. No key can license it.
 
-**When a key expires** <sup>new in 0.13.6</sup>, the map does not break. It goes back to the free plan: the badge comes back and the free-plan limits apply. The map also shows a notice at the top: *"Your API key has expired, please contact us if you wish to renew it."* The reader can close the notice. One close applies to every map on the page until the page loads again. The library checks the expiry date when the page loads. Visitors see a notice only for an expired key. A key that is not valid, or a key for another domain, gives a warning in the console.
+**When a key expires** <sup>new in 0.13.6</sup>, the map does not break. It goes back to the free plan: the badge comes back and the free-plan limits apply. The map also shows a notice at the top: *"Your API key has expired, please contact us if you wish to renew it."* The reader can close the notice. One close applies to every map on the page until the page loads again. A page that is open when the key ends goes back to the free plan within about a second <sup>0.17.1</sup>.
+
+**In the last 7 days of a key** <sup>new in 0.17.1</sup>, the map shows a notice of the same kind before the key ends: *"Your API key expires in 5 days, please contact us if you wish to renew it."* The console also warns once. The key keeps working until its end, so nothing is taken away early. Everyone who views the map sees the notice, and the reader can close it. A page that is left open gets the notice when the last week begins.
+
+**A key that the map does not accept** <sup>changed in 0.17.1</sup> no longer fails quietly. This is a key for another site or app, a key that was cut short or forged, or a key on a page that cannot check a signature. The map still draws, on the free plan, and it says so in three ways:
+
+- a notice on the map, for example *"This map's API key was issued for another site, so the map is running on the free plan…"*
+- an error in the console
+- a structured error that each map on the page reports once: `onRuntimeError` in React, and the `om-validation-error` event on `<om-map>` when `validate` is set
+
+Before 0.17.1, only the console said so. The reader can close each notice. To use your own words, read the status from code and show your own message.
+
+### Reading the License Status From Code
+
+<sup>new in 0.17.1</sup> A key that is refused never breaks the map. So a page that must not run on the free plan asks what happened to its key, and tells its readers itself.
+
+<CodeGroup>
+```html HTML
+<om-map license-key="om_live_…"></om-map>
+<script type="module">
+  // Fires when the license changes. event.detail is the status.
+  document.querySelector("om-map").addEventListener("om-license-changed", (event) => {
+    const status = event.detail;
+    if (status.key !== "valid" && status.key !== "verifying") showLicenseProblem(status.reason);
+  });
+</script>
+```
+
+```tsx React
+import { configureLicense, useOmLicense } from "@nika-js/onlymap/react";
+
+configureLicense("om_live_…");   // once, at startup
+
+function LicenseProblem() {
+  const status = useOmLicense();   // renders again when the status changes
+  if (status.key === "valid" || status.key === "verifying" || status.key === "none") return null;
+  return <p role="alert">Map license problem: {status.reason}</p>;
+}
+```
+</CodeGroup>
+
+From any script, `configureLicense()` resolves to the status when the key is checked:
+
+```ts
+const status = await OmMap.configureLicense("om_live_…");
+if (status.key !== "valid") showLicenseProblem(status.reason);
+```
+
+`OmMap.getLicenseStatus()` reads the status at any time. `OmMap.subscribeLicense(fn)` calls `fn` when it changes, and returns the function that stops it. In React, `getLicenseStatus` and `subscribeLicense` come from `@nika-js/onlymap/react`.
+
+| Field | Meaning |
+|---|---|
+| `key` | `none` (no key), `verifying`, `valid`, `expired`, `wrong-domain`, `wrong-app`, `invalid` (not a key, cut short, or forged) or `unverifiable` (the page is not a secure context, so it cannot check a signature) |
+| `reason` | Why the key was refused, in words. `null` for a key that was not refused. |
+| `exempt` | `true` when the key names another site or app, and the map accepts it only because the page is on localhost. On a hosted page it becomes `wrong-domain` or `wrong-app`. |
+| `plan` | The plan in effect: the plan of the key, `"free"`, or `"dev"` on a developer's machine, where the free-plan limits are removed. On localhost, test `key`, not `plan`. |
+| `limited` | `true` when the free-plan limits apply on this page now |
+| `keyId` | The ID of the key, when its signature is good |
+| `expiresAt` | The instant when the key stops working, as ISO 8601 in UTC. `null` for a key with no end date. |
+| `expiresSoon` | `true` for a valid key in its last 7 days |
+
+Before 0.17.1, `configureLicense()` resolved to nothing. TypeScript code that declares its result as `Promise<void>` must change that type.
 
 You can also limit a key to one or more packaged applications. Use this for a map inside a native app shell, not on a domain. The app gives its own identifier when it starts:
 
@@ -68,6 +129,17 @@ The identifier must come from the platform's own build metadata. Never take it f
 ### Third-Party Software
 
 The published bundle includes open-source components, for example deck.gl, MapLibre GL, Apache Arrow and the GeoTIFF raster stack. Each component keeps its own permissive license (MIT, ISC, BSD, Apache-2.0). The package includes the full list, with the license texts, as `THIRD-PARTY-LICENSES.md`. The library makes this list from the dependency tree at each release. OnlyMap's own terms do not change those licenses.
+
+**For vulnerability scanners** <sup>new in 0.17.1</sup>. The package declares no runtime dependencies, because deck.gl, MapLibre GL and the other components are inside the bundle. A scanner that reads package manifests and lockfiles therefore sees none of them. The package now includes `sbom.cdx.json`: the same list as a [CycloneDX](https://cyclonedx.org/) 1.5 SBOM, with a package URL and a SHA-512 hash for each component. Give this file to the scanner:
+
+```sh
+trivy sbom node_modules/@nika-js/onlymap/sbom.cdx.json
+grype sbom:node_modules/@nika-js/onlymap/sbom.cdx.json
+```
+
+The list names every package in the dependency trees that the build uses, so it can name a package whose code is not in the final bundle. It does not name `vega`, `vega-lite`, `vega-embed` and `web-ifc`, because the library loads these only when a page uses a chart widget or an IFC model.
+
+NIKA checks the bundled components against published advisories on every working day. The package's `SECURITY.md` says how to report a vulnerability, which versions get fixes (the latest version), and where advisories are published. 0.17.1 updates the bundled MapLibre GL to 5.24.1 and three XML and compression parsers, which removes every advisory that was open against the bundle.
 
 ## Telemetry
 

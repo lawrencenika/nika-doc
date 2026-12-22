@@ -25,6 +25,8 @@ See the [React tab in Authoring Model](/onlymap/authoring#the-manifest) for a co
 - Layers draw in JSX order, the first at the bottom, as `<om-layer>` elements draw in document order <sup>0.16.14</sup>. A layer rendered conditionally before another draws beneath it, and a reordered keyed list is followed.
 - Keep inline layer data stable between renders. A stable module constant or a memoized array also keeps the adapter from treating the data as new on each render.
 - Replace attribute-writing behaviors with state and event props. See the [React interaction patterns](/onlymap/map-interactions#interactions-and-state) for widget callbacks, selection, and undo.
+- Server rendering (Next.js) <sup>0.17.1</sup>: keep it on. `<OmMap>` sends only its outer box in the server's HTML, and it adds its own styles when it hydrates. Give the map its size with `className` and a stylesheet. See [Strict Content Security Policy](/onlymap/authoring#strict-content-security-policy).
+- `useOmLicense()` <sup>0.17.1</sup> gives the status of the license key, and renders again when it changes. See [Reading the license status from code](/onlymap/licensing-and-telemetry#reading-the-license-status-from-code).
 - Use `useOmMap()` from a child component or a ref on `<OmMap>` to reach the controller. For telemetry settings, pass `telemetry="off"` or set a `mapId`. See [Licensing and Telemetry](/onlymap/licensing-and-telemetry).
 
 Use the **React** tab in any authoring guide for its component props, examples, and hooks. Print layouts use a separate entry point. See [Print layouts in React](/onlymap/cartographs#print-layouts-in-react).

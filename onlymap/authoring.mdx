@@ -354,6 +354,36 @@ ref.current!.injectPick({ layerId: "pts", object: rows[0], index: 0, coordinate:
 </Tab>
 </Tabs>
 
+## Strict Content Security Policy
+
+<sup>new in 0.17.1</sup> The library's own UI works on a page with a strict Content Security Policy. Under `style-src 'self'; style-src-attr 'none'`, the widgets, the basemap picker, the drawing and measuring tools, dialogs, the swipe divider, drag handles, overlays, the badge and the notices are styled exactly as on a page with no policy, in HTML and in React. They need no `'unsafe-inline'` styles and no inline style attributes. Link `onlymapjs.css` as a file.
+
+Accessors work without `'unsafe-eval'`, as functions, as constants and as expression strings. Tell the library about your policy before the first map, so that the browser has nothing to report:
+
+<CodeGroup>
+```html HTML
+<script type="module">
+  OmMap.configureCsp({ unsafeEval: false });
+</script>
+```
+
+```tsx React
+import { configureCsp } from "@nika-js/onlymap/react";
+
+configureCsp({ unsafeEval: false });   // once, before the first <OmMap> renders
+```
+</CodeGroup>
+
+- **Without that call**, the library tries to generate code once. The browser reports that one attempt, and the library does not try again.
+- **Speed.** A page that blocks code generation evaluates expression strings without it. Function accessors run at full speed. An expression for a field or a position takes about 5 nanoseconds per row, and a color scale takes the same time as on any other page. A layer pays this cost when it loads its data, not on every frame.
+- **A nonce** is necessary only in a browser with no constructable stylesheets (Safari before 16.4, Firefox before 101). Pass it with `configureCsp({ nonce })`. If you pass none, the library uses the nonce that is already on a stylesheet or script tag of the page.
+- **Server-rendered React**, including Next.js: `<OmMap>` sends only its outer box in the server's HTML, with no inline style of its own, so it causes no style reports. Give the map its size with `className` and a stylesheet. A `style` prop of your own stays in the HTML, and the browser can report it. The map applies it again when it hydrates.
+- **These still need `'unsafe-eval'`**: `<script type="om/widget">` blocks, `<script type="om/accessors" js>` blocks, and Vega charts.
+- **Workers.** The basemap renderer and the raster decoders need `worker-src blob:`. The raster decoders also need `'wasm-unsafe-eval'`. See [Rasters behind a login or offline](/onlymap/raster-imagery#rasters-behind-a-login-or-offline).
+- **Your own markup**, such as a `style=` on `<om-map>` or the content of an overlay or a custom widget, follows your policy like the rest of your page.
+
+The guide `docs/offline.md` in the package lists the policies that were tested and what was not covered.
+
 ## Topic Index
 
 - **[Data Sources and Layers](/onlymap/data-sources)**<br />

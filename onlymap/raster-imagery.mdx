@@ -265,6 +265,54 @@ Call `controller.loadMore("scenes")` for the next page.
 
 **Serving a catalog from your own computer.** The server must answer HTTP Range requests, because the map reads parts of a GeoTIFF in this way. `npx http-server --cors` does this. Python's built-in `http.server` does not. With it, any image over 1 MiB fails to open, but the catalog JSON still loads. Since 0.16.0, the error names this cause and the fix. The full guide is `docs/stac.md` in the package.
 
+## Imagery Cut to a Rectangle
+
+<sup>new in 0.17.1</sup> `clip-bounds="[west, south, east, north]"` (in degrees) draws an imagery layer inside that rectangle only. A tile on the edge of the imagery's footprint is cut at the edge, not drawn whole, and a click outside the rectangle does not hit the layer.
+
+<CodeGroup>
+```html HTML
+<om-layer id="ortho" type="TileLayer" data="https://tiles.example.com/ortho/{z}/{x}/{y}.png"
+          clip-bounds="[103.6, 1.2, 104.1, 1.5]"></om-layer>
+```
+
+```tsx React
+<OmLayer id="ortho" type="TileLayer" data="https://tiles.example.com/ortho/{z}/{x}/{y}.png"
+         clipBounds={[103.6, 1.2, 104.1, 1.5]} />
+```
+</CodeGroup>
+
+- It works on `TileLayer` (XYZ, WMS, WMTS grids, quadkey, PMTiles), `BitmapLayer`, `ImageOverlay`, `COGLayer` and `ZarrLayer`.
+- A `TileLayer` also stops asking for tiles that are fully outside the rectangle, unless the layer has an `extent` of its own or a `min-zoom` above 0.
+- The cut follows the map when it is tilted or rotated, with or without a basemap. It works together with `swipe` and `opacity`.
+- A rectangle with west greater than east crosses the antimeridian.
+- You can set, change or remove it on a running map. A `TileLayer` reloads no tile.
+
+Limits: the shape is a rectangle, not a footprint polygon. On a projected (`crs`) map, the layer is drawn whole and validation says so.
+
+## Linear Opacity
+
+<sup>new in 0.17.1</sup> deck.gl draws a layer's `opacity` on a curve, so `opacity="0.5"` shows the layer at about 73%, not at 50%. Set `opacity-curve="linear"` on the map to draw the number as you wrote it. A layer at 0.5 is then an equal mix of the layer and what is under it, as in CSS and OpenLayers.
+
+<CodeGroup>
+```html HTML
+<om-map opacity-curve="linear">
+  <om-layer id="ortho" type="COGLayer" data="./ortho.tif" opacity="0.5"></om-layer>
+</om-map>
+```
+
+```tsx React
+<OmMap opacityCurve="linear">
+  <OmLayer id="ortho" type="COGLayer" data="./ortho.tif" opacity={0.5} />
+</OmMap>
+```
+</CodeGroup>
+
+- It applies to every layer of that map: images, raster tiles, COG and Zarr rasters, vector layers and 3D models.
+- The default is `"perceptual"`, which is deck.gl's curve. Existing maps look the same until you set `linear`.
+- You can change it on a live map. On a `MapController`, use the `opacityCurve` option, `setOpacityCurve()` and `getOpacityCurve()`.
+- The `opacity` that you read back is always the number that you wrote. If you corrected for the curve by hand (`opacity ** 2.2`), remove that correction when you set `linear`.
+- A `fade` starts and ends at exactly the opacities that you give. Between them it follows deck.gl's curve.
+
 ## Rasters Behind a Login or Offline
 
 <sup>new in 0.16.3</sup>
