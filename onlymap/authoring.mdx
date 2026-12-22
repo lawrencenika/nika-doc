@@ -31,7 +31,7 @@ A map is a small set of elements that follow one rule. An attribute is the kebab
   - `editable` <sup>0.14.0</sup> lets readers change the shape of its features.
   - `swipe="left|right"` <sup>0.16.8</sup> puts the layer on one side of the swipe divider.
   - `time-field` <sup>0.16.8</sup> puts its rows on the map's clock.
-- **`<om-widget>`** is a UI panel: `legend`, `layer-switcher`, `basemap-switcher`, `lighting`, `zoom-controls`, `undo-redo`, `scale-bar`, `attribution`, `filter`, `time-slider`, `vega-lite`, `draw` (with `edit` <sup>0.14.0</sup> and `text` <sup>0.16.2</sup> modes), `player`, `widgets-toggle`. It can also be your own HTML with a `<script type="om/widget">` block. You can change the theme of every built-in widget with `--om-widget-*` CSS custom properties from plain page CSS. See [Widget Placement & Adaptive Layout](#widget-placement-&-adaptive-layout).
+- **`<om-widget>`** is a UI panel: `legend`, `layer-switcher`, `basemap-switcher` (a picture picker <sup>0.17.0</sup>, see [The Basemap Picker](#the-basemap-picker)), `lighting`, `zoom-controls`, `undo-redo`, `scale-bar`, `attribution`, `filter`, `time-slider`, `vega-lite`, `draw` (with `edit` <sup>0.14.0</sup> and `text` <sup>0.16.2</sup> modes), `player`, `widgets-toggle`. It can also be your own HTML with a `<script type="om/widget">` block. You can change the theme of every built-in widget with `--om-widget-*` CSS custom properties from plain page CSS. See [Widget Placement & Adaptive Layout](#widget-placement-&-adaptive-layout).
 - **`<om-overlay>`** is HTML attached to a coordinate, to the current selection, or to the geometry of a feature. `{{field}}` inserts a value from the picked feature. By default, the value is HTML-escaped.
 - **`<om-behavior>`** is a declarative interaction: `on="click|hover|drag|load|data-loaded"` runs a named action.
 - **`<om-story>` / `<om-step>`** is a storyboard. Each step does actions on a timeline. The `player` widget plays, pauses, and scrubs the story.
@@ -93,6 +93,137 @@ You can also set colors (`--om-widget-bg`, `-fg`, `-muted`, `-border`, `-hover-b
 <Tab title="React">
 
 Set `position`, `order`, `cluster={false}`, or `fold="never"` on `<OmWidget>`. Use `position="manual"` to position a widget yourself. Set `widgetsHidden`, `widgetsFold={false}`, or `widgetsDim="off"` on `<OmMap>` to control the whole map. The same `--om-widget-*` CSS properties apply.
+
+</Tab>
+</Tabs>
+
+## The Basemap Picker
+
+<sup>new in 0.17.0</sup> The `basemap-switcher` widget is a picture picker. It shows a square with the basemap in use. A press on the square opens a grid with a picture and a name for each basemap. On a map narrower than 600px, the grid opens as a sheet at the bottom of the map.
+
+A page that already has a `basemap-switcher` gets this look with 0.17.0. Its `options`, `position`, `order`, `fold` and `title` work as before, and `title` is now the heading of the grid. Add `look="list"` to keep the old radio list.
+
+<Tabs>
+<Tab title="HTML">
+
+```html
+<om-map basemap="positron" center="[-122.42, 37.77]" zoom="11">
+  <om-widget type="basemap-switcher" position="bottom-end"
+             options="positron liberty dark-matter voyager osm satellite"></om-widget>
+</om-map>
+```
+
+</Tab>
+<Tab title="React">
+
+```tsx
+import { useState } from "react";
+import { OmMap, OmWidget } from "@nika-js/onlymap/react";
+
+export function MapWithPicker() {
+  const [basemap, setBasemap] = useState("positron");
+  return (
+    <OmMap center={[-122.42, 37.77]} zoom={11} basemap={basemap}
+           onBasemapChange={(b) => setBasemap(b ?? "positron")} style={{ height: 400 }}>
+      <OmWidget type="basemap-switcher" position="bottom-end"
+                options={["positron", "liberty", "dark-matter", "voyager", "osm", "satellite"]}
+                onBasemapChange={setBasemap} />
+    </OmMap>
+  );
+}
+```
+
+</Tab>
+</Tabs>
+
+- **Pictures.** Six built-in presets have a picture that comes with the library: `liberty`, `bright`, `positron`, `dark-matter`, `voyager` and `osm`. These pictures need no request and work offline. Another raster basemap, such as `satellite`, shows one tile at the centre of the map. A basemap with no picture shows a plain swatch.
+- **Your own basemaps.** The `basemaps` attribute is a JSON array of entries. Each entry has a `value` (a preset name or a style URL) and can have a `label`, a `thumbnail` (the address of a picture), a `tiles` template to take the picture from, and `needsKey` to show a "Needs key" badge. In React, pass the same entries as the `basemaps` prop. `OmMap.registerBasemap()` also takes a `thumbnail`.
+- **When the pictures load.** The library asks for the pictures when the grid first opens, not before.
+- **Keyboard.** The arrow keys move between the pictures. Enter or Space picks a basemap. Screen readers read the grid as a group of radio buttons.
+- **Up to nine basemaps show at once.** A longer list scrolls inside the grid.
+
+### Open the Picker From Your Own Button
+
+The open or closed state belongs to the map, so a button anywhere on the page can change it.
+
+<Tabs>
+<Tab title="HTML">
+
+```html
+<button onclick="document.querySelector('om-map').emit('toggle-basemap-picker')">Basemap…</button>
+
+<om-widget position="top-start"><button data-emit="open-basemap-picker">Change the basemap</button></om-widget>
+```
+
+The actions are `open-basemap-picker`, `close-basemap-picker` and `toggle-basemap-picker`. The map sends `om-basemap-picker-open` and `om-basemap-picker-close` events. It also sends `om-basemap-changed` each time the basemap changes, with the new name in `event.detail.basemap`.
+
+</Tab>
+<Tab title="React">
+
+```tsx
+import { useBasemapPicker } from "@nika-js/onlymap/react";
+
+function BasemapButton() {
+  const picker = useBasemapPicker(); // inside <OmMap>
+  return (
+    <button onClick={picker.toggle} aria-expanded={picker.isOpen}>
+      Basemap: {picker.basemap}
+    </button>
+  );
+}
+```
+
+`useBasemapPicker()` returns `open`, `close`, `toggle`, `isOpen`, `basemap`, `setBasemap` and `options`. Outside `<OmMap>`, pass the controller: `useBasemapPicker({ controller })`. The controller has `openBasemapPicker()`, `closeBasemapPicker()` and `toggleBasemapPicker()`. `<OmWidget onOpenChange>` reports when the picker opens and closes.
+
+</Tab>
+</Tabs>
+
+Opening the picker is not an undo step and is not saved in a session. A basemap pick is both.
+
+### The Grid in a Panel of Your Own
+
+You can put the grid in a settings sidebar or a dialog instead of a corner of the map. There the grid always shows. It follows the basemap of the map, and a pick changes the basemap.
+
+<Tabs>
+<Tab title="HTML">
+
+```html
+<div id="settings"></div>
+<script type="module">
+  import { OmMap } from "@nika-js/onlymap";
+  OmMap.mountBasemapGallery(
+    document.getElementById("settings"),
+    document.querySelector("om-map"),
+    { options: "positron liberty dark-matter satellite", title: "Style" },
+  );
+</script>
+```
+
+Inside the map's markup, use the widget with `look="grid"`.
+
+</Tab>
+<Tab title="React">
+
+```tsx
+import { useState } from "react";
+import { OmMap, OmBasemapGallery, type OmMapHandle } from "@nika-js/onlymap/react";
+
+export function App() {
+  const [map, setMap] = useState<OmMapHandle | null>(null);
+  const [basemap, setBasemap] = useState("positron");
+  return (
+    <>
+      <aside>
+        <OmBasemapGallery controller={map} options={["positron", "liberty", "voyager"]} title="Style" />
+      </aside>
+      <OmMap ref={setMap} basemap={basemap} onBasemapChange={(b) => setBasemap(b ?? "positron")}
+             style={{ height: 400 }} />
+    </>
+  );
+}
+```
+
+Inside `<OmMap>`, `<OmBasemapGallery>` needs no `controller`.
 
 </Tab>
 </Tabs>
